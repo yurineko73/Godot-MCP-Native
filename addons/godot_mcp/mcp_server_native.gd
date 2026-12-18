@@ -232,10 +232,13 @@ func _exit_tree() -> void:
 	if _native_server and _native_server.is_running():
 		_native_server.stop()
 	
-	if _main_panel:
-		EditorInterface.get_editor_main_screen().remove_child(_main_panel)
+	if is_instance_valid(_main_panel):
+		# Godot 4.8 can reparent legacy main-screen panels into an EditorDock.
+		var panel_parent: Node = _main_panel.get_parent()
+		if panel_parent != null:
+			panel_parent.remove_child(_main_panel)
 		_main_panel.queue_free()
-		_main_panel = null
+	_main_panel = null
 
 	if _debugger_bridge:
 		remove_debugger_plugin(_debugger_bridge)

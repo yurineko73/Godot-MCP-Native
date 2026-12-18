@@ -18,7 +18,7 @@ config/name="Godot MCP Native"
 run/main_scene="uid://cj6x3fv3tu00f"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 run/flush_stdout_on_print=true
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 
 [autoload]
 

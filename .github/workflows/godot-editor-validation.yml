@@ -1,0 +1,79 @@
+name: Godot editor validation
+
+on:
+  pull_request:
+    paths:
+      - 'addons/godot_mcp/**'
+      - 'test/unit/**'
+      - 'test/integration/test_editor_panel_lifecycle.py'
+      - 'project.godot'
+      - '.github/workflows/godot-editor-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - godot: '4.6.1'
+            gut: c80954f47bed74a0a2c471d472c0389f98e0a8f6
+          - godot: '4.8'
+            gut: aeb5d4f3f7f0a6c9b5e178876d6c99b791fda605
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Godot and GUT
+        shell: pwsh
+        env:
+          GODOT_VERSION: ${{ matrix.godot }}
+          GUT_REVISION: ${{ matrix.gut }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONUTF8 = '1'
+          $archive = "Godot_v${env:GODOT_VERSION}-stable_win64"
+          $zip = Join-Path $env:RUNNER_TEMP 'godot.zip'
+          $bin = Join-Path $env:RUNNER_TEMP 'godot'
+          $url = "https://github.com/godotengine/godot-builds/releases/download/${env:GODOT_VERSION}-stable/$archive.zip"
+          curl.exe --fail --location --retry 3 $url --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Godot download failed.' }
+          Expand-Archive $zip -DestinationPath $bin
+          $exe = Get-ChildItem $bin -Recurse -Filter "${archive}_console.exe" | Select-Object -First 1
+          if (-not $exe) { throw 'Godot console executable not found.' }
+          "GODOT_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+          'PYTHONUTF8=1' >> $env:GITHUB_ENV
+          $gut = Join-Path $env:RUNNER_TEMP 'gut'
+          git init -q $gut
+          if ($LASTEXITCODE -ne 0) { throw 'GUT checkout could not be initialized.' }
+          git -C $gut fetch --depth 1 https://github.com/bitwes/Gut.git $env:GUT_REVISION
+          if ($LASTEXITCODE -ne 0) { throw 'GUT download failed.' }
+          git -C $gut checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'GUT checkout failed.' }
+          Copy-Item (Join-Path $gut 'addons/gut') addons -Recurse
+      - name: Run the full GUT suite
+        shell: pwsh
+        run: |
+          & $env:GODOT_EXE --headless --editor --import --path .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:GODOT_EXE --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/unit/ -ginclude_subdirs -gexit -gjunit_xml_file=gut-results.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$report = Get-Content -Raw gut-results.xml
+          if ([int]$report.testsuites.tests -le 0 -or [int]$report.testsuites.failures -ne 0) {
+            throw 'Missing tests or failing GUT results.'
+          }
+      - name: Test the full plugin editor lifecycle
+        run: python test/integration/test_editor_panel_lifecycle.py
+      - name: Upload GUT results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-windows-${{ matrix.godot }}-gut
+          path: gut-results.xml
+          if-no-files-found: ignore

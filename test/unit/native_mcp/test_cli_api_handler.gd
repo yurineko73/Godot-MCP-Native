@@ -41,7 +41,11 @@ func test_search_returns_compact_results() -> void:
 func test_doctor_reports_plugin_cfg_version() -> void:
 	var response: Dictionary = await _handler.handle_request("GET", "/cli/v1/doctor", {}, "")
 	assert_eq(response["status"], 200)
-	assert_eq(response["body"]["plugin_version"], "1.0.9")
+	var config := ConfigFile.new()
+	assert_eq(config.load("res://addons/godot_mcp/plugin.cfg"), OK)
+	var expected: String = str(config.get_value("plugin", "version", ""))
+	assert_ne(expected, "", "Plugin version must be declared")
+	assert_eq(response["body"]["plugin_version"], expected)
 
 func test_search_rejects_zero_limit() -> void:
 	var response: Dictionary = await _handler.handle_request("GET", "/cli/v1/tools/search?q=echo&limit=0", {}, "")

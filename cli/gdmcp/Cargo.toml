@@ -1,6 +1,6 @@
 [package]
 name = "gdmcp"
-version = "1.0.10-pre.1"
+version = "1.0.10-pre.2"
 edition = "2021"
 description = "Agent-friendly CLI for Godot MCP Native"
 license = "MIT"

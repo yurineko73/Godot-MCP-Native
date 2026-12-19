@@ -346,7 +346,7 @@ dependencies = [
 
 [[package]]
 name = "gdmcp"
-version = "1.0.10-pre.1"
+version = "1.0.10-pre.2"
 dependencies = [
  "assert_cmd",
  "clap",

@@ -62,7 +62,7 @@ jobs:
         run: |
           & $env:GODOT_EXE --headless --editor --import --path .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $env:GODOT_EXE --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/unit/ -ginclude_subdirs -gexit -gjunit_xml_file=gut-results.xml
+          & $env:GODOT_EXE --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/unit/ -ginclude_subdirs -gexit '-gjunit_xml_file=gut-results.xml'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$report = Get-Content -Raw gut-results.xml
           if ([int]$report.testsuites.tests -le 0 -or [int]$report.testsuites.failures -ne 0) {

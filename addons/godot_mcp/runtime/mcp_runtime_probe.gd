@@ -1017,12 +1017,14 @@ func _serialize_tilemap_cell(tilemap: TileMap, layer: int, coords: Vector2i, use
 	}
 
 func _serialize_animation_state(player: AnimationPlayer) -> Dictionary:
+	var animation: String = player.current_animation
+	var has_current_animation := not animation.is_empty()
 	return {
 		"node_path": str(player.get_path()),
-		"current_animation": player.current_animation,
+		"current_animation": animation,
 		"is_playing": player.is_playing(),
-		"current_position": player.current_animation_position,
-		"current_length": player.current_animation_length,
+		"current_position": player.current_animation_position if has_current_animation else 0.0,
+		"current_length": player.current_animation_length if has_current_animation else 0.0,
 		"speed_scale": player.speed_scale,
 		"playing_speed": player.get_playing_speed()
 	}
@@ -1036,23 +1038,27 @@ func _serialize_animation_tree_state(animation_tree: AnimationTree) -> Dictionar
 		"anim_player": str(animation_tree.get("anim_player")),
 		"tree_root_type": tree_root.get_class() if tree_root else "",
 		"has_playback": playback != null,
-		"current_length": animation_tree.get("parameters/current_length") as float,
-		"current_position": animation_tree.get("parameters/current_position") as float,
-		"current_delta": animation_tree.get("parameters/current_delta") as float
+		"current_length": _animation_parameter_float(animation_tree, "parameters/current_length"),
+		"current_position": _animation_parameter_float(animation_tree, "parameters/current_position"),
+		"current_delta": _animation_parameter_float(animation_tree, "parameters/current_delta")
 	}
 	if playback != null:
 		result["playback_class"] = playback.get_class() if playback.has_method("get_class") else ""
-		if playback.has_method("is_playing"):
-			result["playback_is_playing"] = playback.is_playing()
+		var playback_is_playing: bool = playback.has_method("is_playing") and playback.is_playing()
+		result["playback_is_playing"] = playback_is_playing
 		if playback.has_method("get_current_node"):
 			result["current_node"] = str(playback.get_current_node())
 		if playback.has_method("get_current_length"):
-			result["playback_current_length"] = playback.get_current_length() as float
+			result["playback_current_length"] = float(playback.get_current_length()) if playback_is_playing else 0.0
 		if playback.has_method("get_current_play_position"):
-			result["playback_current_position"] = playback.get_current_play_position() as float
+			result["playback_current_position"] = float(playback.get_current_play_position()) if playback_is_playing else 0.0
 		if playback.has_method("get_travel_path"):
 			result["travel_path"] = PackedStringArray(playback.get_travel_path())
 	return result
+
+static func _animation_parameter_float(animation_tree: AnimationTree, parameter: String) -> float:
+	var value: Variant = animation_tree.get(parameter)
+	return float(value) if value is float or value is int else 0.0
 
 func _serialize_material_state(resolution: Dictionary) -> Dictionary:
 	var material: Material = resolution.get("material")

@@ -5,6 +5,8 @@ class FakeRuntimeBridge:
 
 	var send_count: int = 0
 	var capture_refresh_count: int = 0
+	var refreshes_at_last_request: int = 0
+	var delivered_request: int = 0
 	var message_sequence: int = 0
 	var latest_payload: Variant = null
 
@@ -13,11 +15,13 @@ class FakeRuntimeBridge:
 
 	func send_debugger_message(message: String, data: Array, session_id: int = -1) -> Dictionary:
 		send_count += 1
+		refreshes_at_last_request = capture_refresh_count
 		return {"status": "success", "sessions_updated": 1}
 
 	func get_captured_messages(count: int = 100, offset: int = 0, order: String = "desc") -> Dictionary:
 		capture_refresh_count += 1
-		if capture_refresh_count >= 2 and latest_payload == null:
+		if delivered_request < send_count and capture_refresh_count - refreshes_at_last_request >= 2:
+			delivered_request = send_count
 			message_sequence += 1
 			latest_payload = {
 				"fps": 60.0,
@@ -25,7 +29,7 @@ class FakeRuntimeBridge:
 				"process_frames": 20,
 				"debugger_active": true,
 				"current_scene": "/root/TestScene",
-				"node_count": 3
+				"node_count": 2 + send_count
 			}
 		return {"messages": [], "count": 0, "total_available": 0}
 
@@ -183,8 +187,9 @@ func test_runtime_probe_polling_reuses_pending_request():
 
 	# Second call sends a new debugger message since the pending entry was consumed
 	var second_result: Dictionary = await debug_tools._tool_get_runtime_info({"timeout_ms": 1500})
-	assert_eq(second_result.get("status"), "success", "Second call should return success (from cache or fresh)")
-	assert_eq(second_result.get("node_count"), 3, "Runtime info payload should come from the bridge response")
+	assert_eq(second_result.get("status"), "success", "Second call should return fresh success")
+	assert_eq(second_result.get("node_count"), 4, "Second call should not reuse the old response")
+	assert_false(second_result.get("from_cache", false), "A fresh response is not stale cache")
 	assert_eq(_runtime_bridge.send_count, 2, "Second call re-sends debugger message since first call consumed the pending entry")
 
 func test_timeout_fallback_marks_stale():

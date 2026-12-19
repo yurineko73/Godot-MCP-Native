@@ -6,6 +6,7 @@ on:
       - 'addons/godot_mcp/**'
       - 'test/unit/**'
       - 'test/integration/test_editor_panel_lifecycle.py'
+      - 'test/integration/test_http_loopback_smoke.py'
       - 'project.godot'
       - '.github/workflows/godot-editor-validation.yml'
   workflow_dispatch:
@@ -70,6 +71,8 @@ jobs:
           }
       - name: Test the full plugin editor lifecycle
         run: python test/integration/test_editor_panel_lifecycle.py
+      - name: Check local-only HTTP on IPv4 and IPv6
+        run: python test/integration/test_http_loopback_smoke.py -v
       - name: Upload GUT results
         if: always()
         uses: actions/upload-artifact@v4

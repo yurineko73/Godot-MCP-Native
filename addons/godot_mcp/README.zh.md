@@ -57,7 +57,8 @@
 #### HTTP 模式（用于远程访问）
 - 适用场景：基于网络的 AI 集成
 - 配置：在插件设置中设置 `transport_mode = "http"` 并配置 `http_port`（默认：9080）
-- 可选：启用 `auth_enabled` 并设置 `auth_token` 以保障安全
+- 默认只监听 IPv4 和 IPv6 回环地址。需要网络访问时，必须开启 `allow_remote` 和 Bearer 认证（`auth_enabled`，且 `auth_token` 至少 16 个字符），并通过可信的 HTTPS 反向代理转发。
+- 默认拒绝浏览器来源；旧配置 `cors_origin = "*"` 也不例外。需要放行时，将 `cors_origin` 设为一个完整来源（协议、主机及非默认端口）。不发送 Origin 的原生 CLI 和 MCP 客户端不需要此配置。
 
 ### 连接 Claude Desktop
 

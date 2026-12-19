@@ -46,11 +46,15 @@ const RUNTIME_PROBE_AUTOLOAD_KEY: String = "autoload/" + RUNTIME_PROBE_AUTOLOAD_
 
 @export var auth_enabled: bool = false:
 	set(value):
+		if is_server_running():
+			return
 		auth_enabled = value
 		notify_property_list_changed()
 
 @export var auth_token: String = "":
 	set(value):
+		if is_server_running():
+			return
 		if value.length() < 16 and not value.is_empty():
 			_log_warn("Auth token is too short. Please use at least 16 characters for security.")
 		auth_token = value
@@ -84,11 +88,15 @@ const RUNTIME_PROBE_AUTOLOAD_KEY: String = "autoload/" + RUNTIME_PROBE_AUTOLOAD_
 
 @export var allow_remote: bool = false:
 	set(value):
+		if is_server_running():
+			return
 		allow_remote = value
 		notify_property_list_changed()
 
-@export var cors_origin: String = "*":
+@export var cors_origin: String = "":
 	set(value):
+		if is_server_running():
+			return
 		cors_origin = value
 		notify_property_list_changed()
 
@@ -97,6 +105,7 @@ const RUNTIME_PROBE_AUTOLOAD_KEY: String = "autoload/" + RUNTIME_PROBE_AUTOLOAD_
 # ============================================================================
 
 var _native_server: RefCounted = null
+var _start_requires_auth: bool = false
 var _main_panel: Control = null
 var _editor_interface: EditorInterface = null
 var _mcp_server_mode: bool = false
@@ -322,6 +331,40 @@ func _apply_cmdline_overrides() -> void:
 		transport_mode = transport_override
 		_log_info("MCP transport overridden via command line: " + transport_mode)
 
+static func sync_server_start_config(
+	server: RefCounted,
+	current_transport_mode: String,
+	current_http_port: int,
+	current_allow_remote: bool,
+	current_cors_origin: String,
+	current_auth_enabled: bool,
+	current_auth_token: String
+) -> void:
+	if server == null:
+		return
+	var type: int = MCPServerCore.TransportType.TRANSPORT_STDIO \
+		if current_transport_mode == "stdio" else MCPServerCore.TransportType.TRANSPORT_HTTP
+	server.set_transport_type(type)
+	server.set_http_port(current_http_port)
+	server.set_remote_config(current_allow_remote, current_cors_origin)
+	var auth_manager: McpAuthManager = null
+	if current_auth_enabled and current_transport_mode == "http":
+		auth_manager = McpAuthManager.new()
+		auth_manager.set_token(current_auth_token)
+		auth_manager.set_enabled(true)
+	server.set_auth_manager(auth_manager)
+
+func _sync_server_start_config() -> void:
+	sync_server_start_config(
+		_native_server,
+		transport_mode,
+		http_port,
+		allow_remote,
+		cors_origin,
+		auth_enabled,
+		auth_token
+	)
+
 # ============================================================================
 # 插件配置（根据godot-dev-guide优化）
 # ============================================================================
@@ -460,6 +503,9 @@ func start_server() -> bool:
 func stop_server() -> void:
 	_stop_native_server()
 
+func start_requires_auth() -> bool:
+	return _start_requires_auth
+
 func is_server_running() -> bool:
 	if _native_server:
 		return _native_server.is_running()
@@ -499,6 +545,14 @@ func _start_native_server() -> bool:
 	# distinct ports regardless of mcp_settings.cfg. A pure no-op without
 	# overrides (parse_mcp_overrides returns -1 / "").
 	_apply_cmdline_overrides()
+	_start_requires_auth = transport_mode == "http" and allow_remote \
+		and (not auth_enabled or auth_token.length() < 16)
+	if _start_requires_auth:
+		_log_error("Remote HTTP requires Bearer authentication and a token of at least 16 characters.")
+		if _main_panel and _main_panel.has_method("refresh"):
+			_main_panel.call_deferred("refresh")
+		return false
+	_sync_server_start_config()
 
 	_log_info("Starting native MCP server...")
 	var success: bool = _native_server.start()
@@ -940,10 +994,7 @@ func _create_main_screen_panel() -> void:
 func _on_server_started() -> void:
 	_log_info("MCP Server started")
 	if _main_panel and _main_panel.has_method("refresh"):
-		if Thread.is_main_thread():
-			_main_panel.refresh()
-		else:
-			_main_panel.call_deferred("refresh")
+		_main_panel.call_deferred("refresh")
 
 func _on_server_stopped() -> void:
 	_log_info("MCP Server stopped")

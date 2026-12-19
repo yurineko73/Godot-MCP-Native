@@ -29,14 +29,15 @@ const AUTH_HEADER: String = "authorization"
 
 ## Bearer 认证方案
 const AUTH_SCHEME: String = "Bearer"
+const MCP_CORS_REQUEST_HEADERS: String = "Content-Type, Authorization, MCP-Protocol-Version, MCP-Session-Id"
 
 
 # ==============================================================================
 # 状态变量（带类型提示 - 根据 godot-dev-guide）
 # ==============================================================================
 
-## TCP 服务器实例
-var _tcp_server: TCPServer = null
+## Active TCP listeners
+var _tcp_servers: Array[TCPServer] = []
 
 ## 监听端口
 var _port: int = 9080
@@ -61,7 +62,7 @@ var _sessions: Dictionary = {}  # session_id -> session_data
 
 ## 远程访问配置
 var _allow_remote: bool = false
-var _cors_origin: String = "*"
+var _cors_origin: String = ""
 
 
 ## 日志回调函数（由 McpServerCore 设置，用于替代 printerr）
@@ -93,24 +94,25 @@ func set_auth_manager(manager: RefCounted) -> void:
 ## 启动 HTTP 服务器
 ## @returns: bool - 启动成功返回 true，失败返回 false
 func start() -> bool:
-	var conflict_info: String = _check_port_conflict(_port)
-	if not conflict_info.is_empty():
-		var error_msg: String = "Port " + str(_port) + " is already in use! " + conflict_info + " Please change the port in MCP settings or close the conflicting application."
-		server_error.emit(error_msg)
-		if _log_callback.is_valid():
-			_log_callback.call("ERROR", error_msg)
-		push_error(error_msg)
+	if _active:
 		return false
-	
-	_tcp_server = TCPServer.new()
-	
-	var error: Error = _tcp_server.listen(_port)
-	if error != OK:
-		var error_msg: String = "Failed to listen on port " + str(_port) + ": " + str(error)
-		server_error.emit(error_msg)
-		if _log_callback.is_valid():
-			_log_callback.call("ERROR", error_msg)
+	if _allow_remote and (_auth_manager == null or not _auth_manager.is_configured()):
+		server_error.emit("Remote HTTP access requires configured Bearer authentication.")
 		return false
+
+	for bind_address in _get_bind_addresses():
+		var tcp_server: TCPServer = TCPServer.new()
+		var error: Error = tcp_server.listen(_port, bind_address)
+		if error != OK:
+			tcp_server.stop()
+			_stop_listeners()
+			var error_msg: String = "Failed to listen on " + bind_address + ":" + str(_port) + ": " + str(error)
+			server_error.emit(error_msg)
+			if _log_callback.is_valid():
+				_log_callback.call("ERROR", error_msg)
+			push_error(error_msg)
+			return false
+		_tcp_servers.append(tcp_server)
 	
 	_active = true
 	_thread = Thread.new()
@@ -118,9 +120,20 @@ func start() -> bool:
 	
 	server_started.emit()
 	if _log_callback.is_valid():
-		_log_callback.call("INFO", "Server started on port " + str(_port))
+		_log_callback.call("INFO", "Server started on " + ", ".join(_get_bind_addresses()) + ":" + str(_port))
 	
 	return true
+
+func _get_bind_addresses() -> PackedStringArray:
+	if _allow_remote:
+		return PackedStringArray(["*"])
+	return PackedStringArray(["127.0.0.1", "::1"])
+
+func _stop_listeners() -> void:
+	for tcp_server in _tcp_servers:
+		if tcp_server:
+			tcp_server.stop()
+	_tcp_servers.clear()
 
 func _check_port_conflict(port: int) -> String:
 	var os_name: String = OS.get_name()
@@ -214,15 +227,16 @@ func _resolve_process_name_linux(pid: String) -> String:
 func stop() -> void:
 	_active = false
 	
-	# 停止 TCP 服务器（不再接受新连接）
-	if _tcp_server:
-		_tcp_server.stop()
-		_tcp_server = null
+	# Stop accepting new connections before joining the server thread.
+	for tcp_server in _tcp_servers:
+		if tcp_server:
+			tcp_server.stop()
 	
 	# 等待线程结束（必须在线程退出后再修改共享数据）
 	if _thread and _thread.is_alive():
 		_thread.wait_to_finish()
 	_thread = null
+	_tcp_servers.clear()
 	
 	# 线程已退出，安全清理连接
 	for peer in _connections:
@@ -238,7 +252,12 @@ func stop() -> void:
 ## 检查传输层是否正在运行
 ## @returns: bool - 运行中返回 true，否则返回 false
 func is_running() -> bool:
-	return _active and _tcp_server != null and _tcp_server.is_listening()
+	if not _active or _tcp_servers.is_empty():
+		return false
+	for tcp_server in _tcp_servers:
+		if not tcp_server or not tcp_server.is_listening():
+			return false
+	return true
 
 
 # ==============================================================================
@@ -253,17 +272,17 @@ func _http_server_loop() -> void:
 	var last_keepalive: int = Time.get_ticks_msec()
 	
 	while _active:
-		if not _tcp_server:
+		if _tcp_servers.is_empty():
 			break
 		
-		# 检查新连接
-		var peer: StreamPeerTCP = null
-		if _tcp_server.is_connection_available():
-			peer = _tcp_server.take_connection()
-		if peer:
-			_connections.append(peer)
-			if _log_callback.is_valid():
-				_log_callback.call("INFO", "New connection: " + str(peer.get_status()))
+		# Accept new connections from every configured address.
+		for tcp_server in _tcp_servers:
+			if tcp_server.is_connection_available():
+				var peer: StreamPeerTCP = tcp_server.take_connection()
+				if peer:
+					_connections.append(peer)
+					if _log_callback.is_valid():
+						_log_callback.call("INFO", "New connection: " + str(peer.get_status()))
 		
 		# 处理所有活跃连接（复制一份避免并发修改）
 		var disconnected: Array[StreamPeerTCP] = []
@@ -388,8 +407,16 @@ func _handle_http_request(peer: StreamPeerTCP) -> void:
 	# 解析 HTTP 请求
 	var parsed: Dictionary = _parse_http_request(request)
 	
-	# 检查认证（如果启用了认证）
-	if _auth_manager and not _auth_manager.validate_request(parsed["headers"]):
+	var headers: Dictionary = parsed["headers"]
+	if not _allow_remote and not _is_loopback(peer):
+		_send_http_error(peer, 403, "HTTP is limited to local clients.")
+		return
+	if not _request_headers_allowed(headers):
+		_send_http_error(peer, 403, "HTTP Host or Origin is not allowed.")
+		return
+
+	# A browser preflight has no credentials. It cannot dispatch tools.
+	if parsed["method"] != "OPTIONS" and _auth_manager and not _auth_manager.validate_request(headers):
 		_send_http_error(peer, 401, "Unauthorized. Please provide a valid Bearer token in the Authorization header.")
 		return
 	
@@ -407,12 +434,35 @@ func _handle_http_request(peer: StreamPeerTCP) -> void:
 ## 解析 HTTP 请求
 ## @param raw: String - 原始 HTTP 请求字符串
 ## @returns: Dictionary - 解析后的请求信息（method, path, headers, body）
+func _is_loopback(peer: StreamPeerTCP) -> bool:
+	var host: String = peer.get_connected_host()
+	return host == "127.0.0.1" or host == "::1" or host == "0:0:0:0:0:0:0:1"
+
+func _request_headers_allowed(headers: Dictionary) -> bool:
+	if not _allow_remote:
+		var host: String = str(headers.get("host", "")).to_lower()
+		for local_host in ["localhost", "127.0.0.1", "[::1]", "[0:0:0:0:0:0:0:1]"]:
+			if host == local_host or host == local_host + ":" + str(_port):
+				return _origin_allowed(headers)
+		return false
+	return _origin_allowed(headers)
+
+func _origin_allowed(headers: Dictionary) -> bool:
+	if not headers.has("origin"):
+		return true
+	return not _cors_origin.is_empty() and headers["origin"] == _cors_origin
+
+func _cors_header() -> String:
+	if _cors_origin.is_empty():
+		return ""
+	return "Access-Control-Allow-Origin: " + _cors_origin + "\r\nAccess-Control-Expose-Headers: MCP-Session-Id\r\nVary: Origin\r\n"
+
 func _parse_http_request(raw: String) -> Dictionary:
 	var lines: PackedStringArray = raw.split("\r\n")
 	var request_line: PackedStringArray = lines[0].split(" ")
 	
 	var method: String = request_line[0]
-	var path: String = request_line[1]
+	var path: String = request_line[1] if request_line.size() > 1 else ""
 	var version: String = request_line[2] if request_line.size() > 2 else "HTTP/1.1"
 	
 	# 解析头部
@@ -428,6 +478,8 @@ func _parse_http_request(raw: String) -> Dictionary:
 		if colon_pos > 0:
 			var header_name: String = lines[i].left(colon_pos).to_lower()
 			var header_value: String = lines[i].substr(colon_pos + 1).strip_edges()
+			if header_name in ["host", "origin"] and headers.has(header_name):
+				header_value = ""
 			headers[header_name] = header_value
 	
 	# 提取正文
@@ -510,9 +562,9 @@ func _handle_get_request(peer: StreamPeerTCP, parsed: Dictionary) -> void:
 ## @param parsed: Dictionary - 解析后的 HTTP 请求
 func _handle_options_request(peer: StreamPeerTCP, parsed: Dictionary) -> void:
 	var response: String = "HTTP/1.1 204 No Content\r\n"
-	response += "Access-Control-Allow-Origin: *\r\n"
+	response += _cors_header()
 	response += "Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n"
-	response += "Access-Control-Allow-Headers: Content-Type, Authorization\r\n"
+	response += "Access-Control-Allow-Headers: " + MCP_CORS_REQUEST_HEADERS + "\r\n"
 	response += "Access-Control-Max-Age: 86400\r\n"
 	response += "\r\n"
 	
@@ -536,7 +588,7 @@ func _handle_sse_request(peer: StreamPeerTCP, parsed: Dictionary) -> void:
 	response_header += "Content-Type: text/event-stream\r\n"
 	response_header += "Cache-Control: no-cache\r\n"
 	response_header += "Connection: keep-alive\r\n"
-	response_header += "Access-Control-Allow-Origin: " + _cors_origin + "\r\n"
+	response_header += _cors_header()
 	response_header += "\r\n"
 	
 	peer.put_data(response_header.to_utf8_buffer())
@@ -610,9 +662,13 @@ func _generate_session_id() -> String:
 ## 设置远程访问配置
 ## @param allow_remote: bool - 是否允许远程访问
 ## @param cors_origin: String - CORS 允许的源
-func set_remote_config(allow_remote: bool, cors_origin: String = "*") -> void:
+func set_remote_config(allow_remote: bool, cors_origin: String = "") -> void:
 	_allow_remote = allow_remote
-	_cors_origin = cors_origin
+	_cors_origin = ""
+	var origin: String = cors_origin.strip_edges()
+	if (origin.begins_with("https://") or origin.begins_with("http://")) \
+			and not origin.contains("\r") and not origin.contains("\n"):
+		_cors_origin = origin
 	
 	if _log_callback.is_valid():
 		_log_callback.call("INFO", "Remote access config: allow_remote=" + str(allow_remote) + ", cors=" + cors_origin)
@@ -654,7 +710,7 @@ func _send_http_response(peer: StreamPeerTCP, data: Dictionary) -> void:
 	var http_response: String = "HTTP/1.1 200 OK\r\n"
 	http_response += "Content-Type: application/json; charset=utf-8\r\n"
 	http_response += "Content-Length: " + str(json_bytes.size()) + "\r\n"
-	http_response += "Access-Control-Allow-Origin: *\r\n"
+	http_response += _cors_header()
 	http_response += "\r\n"
 	
 	var header_bytes: PackedByteArray = http_response.to_utf8_buffer()
@@ -675,7 +731,7 @@ func _send_http_response(peer: StreamPeerTCP, data: Dictionary) -> void:
 func _send_http_accepted(peer: StreamPeerTCP) -> void:
 	var response: String = "HTTP/1.1 202 Accepted\r\n"
 	response += "Content-Length: 0\r\n"
-	response += "Access-Control-Allow-Origin: *\r\n"
+	response += _cors_header()
 	response += "\r\n"
 	peer.put_data(response.to_utf8_buffer())
 	peer.disconnect_from_host()
@@ -685,6 +741,7 @@ func _send_http_error(peer: StreamPeerTCP, status_code: int, message: String) ->
 	match status_code:
 		400: status_text = "Bad Request"
 		401: status_text = "Unauthorized"
+		403: status_text = "Forbidden"
 		404: status_text = "Not Found"
 		405: status_text = "Method Not Allowed"
 		408: status_text = "Request Timeout"
@@ -697,7 +754,7 @@ func _send_http_error(peer: StreamPeerTCP, status_code: int, message: String) ->
 	var response_header: String = "HTTP/1.1 " + str(status_code) + " " + status_text + "\r\n"
 	response_header += "Content-Type: text/plain; charset=utf-8\r\n"
 	response_header += "Content-Length: " + str(message.to_utf8_buffer().size()) + "\r\n"
-	response_header += "Access-Control-Allow-Origin: *\r\n"
+	response_header += _cors_header()
 	response_header += "\r\n"
 	
 	peer.put_data(response_header.to_utf8_buffer() + message.to_utf8_buffer())

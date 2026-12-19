@@ -126,14 +126,10 @@ func test_editor_screenshot_uses_engine_main_loop():
 
 # --- Stop project wait logic tests ---
 
-func test_stop_project_waits_for_exit():
-	"""stop_project should call stop_playing_scene and wait for exit"""
+func test_stop_project_without_editor_returns_error():
 	var result: Dictionary = _editor_tools._tool_stop_project({"allow_window": true})
-	# In headless mode without editor interface, this returns error
-	assert_has(result, "status", "stop_project should return a status field")
-	# When successful, stopped_after_ms should be present
-	if result.get("status") == "success":
-		assert_has(result, "stopped_after_ms", "Successful stop should report stopped_after_ms")
+	assert_eq(result.get("error"), "Editor interface not available")
+	assert_false(result.has("status"), "No game was stopped in a headless runtime")
 
 func test_stop_project_output_schema_includes_stopped_after_ms():
 	"""check _register_stop_project output_schema includes stopped_after_ms"""

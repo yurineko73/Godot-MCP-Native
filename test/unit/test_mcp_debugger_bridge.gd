@@ -4,13 +4,9 @@ var _bridge: MCPDebuggerBridge = null
 var _headless_skip: bool = false
 
 func before_each():
-	var script = load("res://addons/godot_mcp/native_mcp/mcp_debugger_bridge.gd")
-	if not script:
-		_headless_skip = true
-		return
-	_bridge = script.new()
-	if not _bridge:
-		_headless_skip = true
+	_headless_skip = not Engine.is_editor_hint()
+	if not _headless_skip:
+		_bridge = MCPDebuggerBridge.new()
 
 func after_each():
 	_bridge = null

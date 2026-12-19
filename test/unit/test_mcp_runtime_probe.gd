@@ -53,6 +53,9 @@ func test_serialize_animation_tree_state_with_active_tree():
 	anim_player.add_animation_library("", anim_library)
 	add_child(anim_player)
 	var anim_tree := AnimationTree.new()
+	var root := AnimationNodeAnimation.new()
+	root.animation = "test_anim"
+	anim_tree.tree_root = root
 	anim_tree.anim_player = anim_player.get_path()
 	add_child(anim_tree)
 	anim_tree.active = true
@@ -136,5 +139,7 @@ func test_serialize_animation_state_not_playing():
 	var result: Dictionary = _probe._serialize_animation_state(anim_player)
 	assert_eq(result["is_playing"], false, "is_playing should be false when not playing")
 	assert_eq(result["current_animation"], "", "current_animation should be empty")
+	assert_eq(result["current_position"], 0.0, "Idle position should be zero")
+	assert_eq(result["current_length"], 0.0, "Idle length should be zero")
 	remove_child(anim_player)
 	anim_player.queue_free()

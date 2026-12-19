@@ -61,8 +61,8 @@ jobs:
           release_config = json.loads(Path("addons/godot_mcp/cli_release.json").read_text(encoding="utf-8"))
           release_version = str(release_config.get("version", ""))
 
-          if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", cargo_version) is None:
-              raise SystemExit(f"Cargo.toml version is not X.Y.Z: {cargo_version}")
+          if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-pre\.[1-9][0-9]*", cargo_version) is None:
+              raise SystemExit(f"Cargo.toml version is not X.Y.Z-pre.N: {cargo_version}")
 
           versions = {
               "cli/gdmcp/Cargo.toml": cargo_version,
@@ -411,6 +411,7 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
               --draft \
+              --prerelease \
               --title "$TAG" \
               --generate-notes
             echo "Created draft release ${TAG}."

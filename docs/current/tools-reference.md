@@ -1261,27 +1261,30 @@ Godot MCP Native 实现了 **155 个工具**，分为 6 大类（含核心和补
 | `index` | int | 日志索引 |
 | `type` | string | 日志类型：`Error`、`Warning`、`Info`、`Debug` |
 | `message` | string | 日志内容 |
-| `panel` | string | 来源面板：`output`（Output面板）或 `script_errors`（Script Errors面板），仅editor_panel源 |
+| `panel` | string | 来源面板：`output`（Output面板）、`script_errors`（Debugger → Errors 标签页，含错误及警告）或 `editor_log_file`（日志文件兜底），仅 editor_panel 源 |
 
 **注解**：`readOnlyHint=true`, `destructiveHint=false`, `idempotentHint=true`
 
 **行为**：
-- `editor_panel` 会按当前编辑器翻译后的 Errors/Warnings 面板标题查找调试器树，不依赖英文节点名。
+- `editor_panel` 会在 ScriptEditorDebugger 内按本地化标签标题（允许计数后缀）或调试器行标记定位 Errors 标签页，不读取 Stack Trace 树。这里的警告可用 `type: ["Warning"]` 单独筛选。
 - 读取编辑器日志文件时会忽略行首空白后再识别 `Error`、`Warning` 和 `Debug` 类型。
 
 ---
 
 ### 41. execute_script
 
-在编辑器中执行 GDScript 表达式。使用 Godot 的 `Expression` 类进行安全求值。
+在编辑器中使用 Godot 的 `Expression` 类求值单行 GDScript 表达式。
 
 **参数**：
 | 参数 | 类型 | 必需 | 描述 |
 |------|------|------|------|
 | `code` | string | 是 | GDScript 表达式代码 |
-| `bind_objects` | Dictionary | 否 | 额外绑定到表达式的对象 |
+| `bind_objects` | JSON object | 否 | 单行表达式的额外变量绑定，键为变量名，值为该变量的 JSON 值。不传或传 `{}` 均可。 |
 
-**内置绑定单例**：`OS`、`Engine`、`ProjectSettings`、`Input`、`Time`、`JSON`、`ClassDB`、`Performance`、`ResourceLoader`、`ResourceSaver`、`EditorInterface`
+**内置绑定单例**：`OS`、`Engine`、`ProjectSettings`、`Input`、`Time`、`JSON`、`ClassDB`、`Performance`、`ResourceLoader`、`ResourceSaver`、`EditorInterface`。这些单例已自动注入，不需要写入 `bind_objects`。
+
+- 额外变量：`{"code":"bonus + 2","bind_objects":{"bonus":3}}`，结果为字符串 `"5"`。
+- 仅用内置单例：`{"code":"OS.get_name()"}`，无需提供 `bind_objects`。
 
 **返回值**：
 | 字段 | 类型 | 描述 |
@@ -1292,7 +1295,7 @@ Godot MCP Native 实现了 **155 个工具**，分为 6 大类（含核心和补
 
 **注解**：`readOnlyHint=false`, `destructiveHint=false`, `idempotentHint=false`
 
-**限制**：仅支持表达式求值，不支持多行语句、循环、条件判断和 `await`。
+**多行代码**：使用 `execute_editor_script`。兼容路径会把含换行的 `execute_script` 请求交给它处理，`bind_objects` 不适用于该路径。
 
 ---
 

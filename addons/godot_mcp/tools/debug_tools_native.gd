@@ -3143,7 +3143,13 @@ func _get_runtime_logs(types: Array, count: int, offset: int, order: String) -> 
 
 func _register_execute_script(server_core: RefCounted) -> void:
 	var tool_name: String = "execute_script"
-	var description: String = "Execute a GDScript expression or statement. Uses Godot's Expression class for safe evaluation."
+	var description: String = (
+		"Evaluate a GDScript expression in the Godot editor. "
+		+ "For one-line expressions, bind_objects is optional: supply a JSON object mapping names "
+		+ "to values (code: bonus + 2; bind_objects: {\"bonus\": 3}). "
+		+ "Godot singletons such as OS and Engine are already bound; omit bind_objects when not needed. "
+		+ "For multi-line code, use execute_editor_script; bind_objects does not apply."
+	)
 	
 	# inputSchema
 	var input_schema: Dictionary = {
@@ -3155,7 +3161,11 @@ func _register_execute_script(server_core: RefCounted) -> void:
 			},
 			"bind_objects": {
 				"type": "object",
-				"description": "Optional dictionary of objects to bind to the expression"
+				"description": (
+					"Optional JSON object mapping variable names to values for a one-line expression. "
+					+ "For example, {\"bonus\": 3} binds bonus to 3. "
+					+ "Omit it or pass {} when using built-in singletons only."
+				)
 			}
 		},
 		"required": ["code"]
@@ -3695,51 +3705,50 @@ func _find_script_editor_debugger(base: Node) -> Node:
 			pending.append(child)
 	return null
 
-func _normalize_editor_panel_name(value: String) -> String:
+func _normalize_editor_tab_title(value: String) -> String:
 	var normalized: String = value.strip_edges().to_lower()
-	var count_marker: int = normalized.find(" (")
-	if count_marker >= 0:
-		normalized = normalized.substr(0, count_marker)
+	var count_marker: int = normalized.rfind(" (")
+	if count_marker >= 0 and normalized.ends_with(")"):
+		var count_text: String = normalized.substr(count_marker + 2, normalized.length() - count_marker - 3)
+		if count_text.is_valid_int():
+			normalized = normalized.left(count_marker)
 	return normalized.strip_edges()
 
-func _get_editor_panel_label_tokens(panel_kind: String) -> Array[String]:
-	var labels: PackedStringArray = ["Errors", "Error"]
-	if panel_kind == "warning":
-		labels = ["Warnings", "Warning"]
+func _find_editor_error_tree(debugger: Node) -> Tree:
+	var labels: Array[String] = ["errors", String.chr(0x9519) + String.chr(0x8BEF)]
+	# The editor domain is distinct from translations of the edited project.
+	if TranslationServer.has_domain(&"godot.editor"):
+		var editor_translations: TranslationDomain = TranslationServer.get_or_add_domain(&"godot.editor")
+		var label: String = _normalize_editor_tab_title(editor_translations.translate(&"Errors"))
+		if not label.is_empty():
+			labels.append(label)
 
-	var tokens: Array[String] = []
-	for label: String in labels:
-		var source_token: String = _normalize_editor_panel_name(label)
-		if not source_token.is_empty() and not tokens.has(source_token):
-			tokens.append(source_token)
-		var translated_token: String = _normalize_editor_panel_name(TranslationServer.translate(label))
-		if not translated_token.is_empty() and not tokens.has(translated_token):
-			tokens.append(translated_token)
-
-	# Godot editor translations may not be loaded when the plugin starts.
-	# Keep the common Chinese labels as code points so source files remain ASCII-only.
-	if panel_kind == "warning":
-		tokens.append(String.chr(0x8B66) + String.chr(0x544A))
-	else:
-		tokens.append(String.chr(0x9519) + String.chr(0x8BEF))
-	return tokens
-
-func _find_editor_log_panel(base: Node, panel_kind: String) -> Node:
-	var tokens: Array[String] = _get_editor_panel_label_tokens(panel_kind)
-	var pending: Array[Node] = [base]
+	var pending: Array[Node] = [debugger]
+	var metadata_match: Tree = null
 	while not pending.is_empty():
 		var node: Node = pending.pop_back()
-		var normalized_name: String = _normalize_editor_panel_name(str(node.name))
-		for token: String in tokens:
-			if not token.is_empty() and normalized_name.contains(token):
-				return node
-		for child in node.get_children():
+		if node is TabContainer:
+			var tabs: TabContainer = node as TabContainer
+			for index: int in tabs.get_tab_count():
+				var tab: Control = tabs.get_tab_control(index)
+				if tab == null:
+					continue
+				var candidate: Tree = _find_tree_control(tab)
+				if candidate == null:
+					continue
+				if labels.has(_normalize_editor_tab_title(tabs.get_tab_title(index))):
+					return candidate
+				# Godot marks the rows, even when the editor title is translated.
+				var root_item: TreeItem = candidate.get_root()
+				var row: TreeItem = root_item.get_first_child() if root_item else null
+				if metadata_match == null and row and (row.has_meta(&"_is_error") or row.has_meta(&"_is_warning")):
+					metadata_match = candidate
+		for child: Node in node.get_children():
 			pending.append(child)
-	return null
+	return metadata_match
 
-func _append_editor_tree_logs(panel: Node, log_type: String, parsed_lines: Array[Dictionary]) -> bool:
-	var error_tree: Tree = _find_tree_control(panel)
-	if not error_tree:
+func _append_editor_tree_logs(error_tree: Tree, parsed_lines: Array[Dictionary]) -> bool:
+	if error_tree == null:
 		return false
 	var root_item: TreeItem = error_tree.get_root()
 	if not root_item:
@@ -3759,7 +3768,7 @@ func _append_editor_tree_logs(panel: Node, log_type: String, parsed_lines: Array
 			parsed_lines.append({
 				"index": parsed_lines.size(),
 				"message": error_text,
-				"type": log_type,
+				"type": "Warning" if item.get_meta(&"_is_warning", false) else "Error",
 				"panel": "script_errors"
 			})
 			found_logs = true
@@ -3785,17 +3794,9 @@ func _get_editor_panel_logs(types: Array, count: int, offset: int, order: String
 					var text_line: String = text_lines[j].strip_edges()
 					if text_line.is_empty(): continue
 					parsed_lines.append({'index': parsed_lines.size(), 'message': text_line, 'type': _infer_log_type_from_line(text_line), 'panel': 'output'})
-	var error_panel: Node = _find_editor_log_panel(base_control, "error")
-	var warning_panel: Node = _find_editor_log_panel(base_control, "warning")
-	var tree_logs_found: bool = false
-	if error_panel:
-		tree_logs_found = _append_editor_tree_logs(error_panel, "Error", parsed_lines) or tree_logs_found
-	if warning_panel and warning_panel != error_panel:
-		tree_logs_found = _append_editor_tree_logs(warning_panel, "Warning", parsed_lines) or tree_logs_found
-	if not tree_logs_found:
-		var script_debugger: Node = _find_script_editor_debugger(base_control)
-		if script_debugger:
-			tree_logs_found = _append_editor_tree_logs(script_debugger, "Error", parsed_lines)
+	var script_debugger: Node = _find_script_editor_debugger(base_control)
+	var error_tree: Tree = _find_editor_error_tree(script_debugger) if script_debugger else null
+	var tree_logs_found: bool = _append_editor_tree_logs(error_tree, parsed_lines)
 	# Fallback: try reading the editor log file directly when UI panels have no data
 	var requests_error_logs: bool = types.is_empty() or types.has("Error") or types.has("Warning")
 	if parsed_lines.is_empty() or (requests_error_logs and not tree_logs_found):

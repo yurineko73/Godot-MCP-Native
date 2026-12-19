@@ -60,6 +60,10 @@
 - 默认只监听 IPv4 和 IPv6 回环地址。需要网络访问时，必须开启 `allow_remote` 和 Bearer 认证（`auth_enabled`，且 `auth_token` 至少 16 个字符），并通过可信的 HTTPS 反向代理转发。
 - 默认拒绝浏览器来源；旧配置 `cors_origin = "*"` 也不例外。需要放行时，将 `cors_origin` 设为一个完整来源（协议、主机及非默认端口）。不发送 Origin 的原生 CLI 和 MCP 客户端不需要此配置。
 
+### 连接 Claude Code
+
+参考[原生 HTTP 接入步骤](https://github.com/yurineko73/Godot-MCP-Native/blob/main/README.zh.md#连接-claude-code)，无需安装 `mcp-remote`。
+
 ### 连接 Claude Desktop
 
 首先安装 `mcp-remote` 包：

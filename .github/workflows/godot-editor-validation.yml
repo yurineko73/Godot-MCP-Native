@@ -41,7 +41,7 @@ jobs:
           $archive = "Godot_v${env:GODOT_VERSION}-stable_win64"
           $zip = Join-Path $env:RUNNER_TEMP 'godot.zip'
           $bin = Join-Path $env:RUNNER_TEMP 'godot'
-          $url = "https://github.com/godotengine/godot-builds/releases/download/${env:GODOT_VERSION}-stable/$archive.zip"
+          $url = "https://github.com/godotengine/godot-builds/releases/download/${env:GODOT_VERSION}-stable/$archive.exe.zip"
           curl.exe --fail --location --retry 3 $url --output $zip
           if ($LASTEXITCODE -ne 0) { throw 'Godot download failed.' }
           Expand-Archive $zip -DestinationPath $bin

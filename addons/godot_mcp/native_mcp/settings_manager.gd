@@ -11,7 +11,7 @@ const DEFAULT_SETTINGS: Dictionary = {
 	"auth_token": "",
 	"sse_enabled": true,
 	"allow_remote": false,
-	"cors_origin": "*",
+	"cors_origin": "",
 	"auto_start": false,
 	"log_level": 2,
 	"security_level": 1,
@@ -30,6 +30,8 @@ func load_settings() -> Dictionary:
 	for key in saved:
 		if merged.has(key):
 			merged[key] = saved[key]
+	if str(merged["cors_origin"]).strip_edges() == "*":
+		merged["cors_origin"] = ""
 	return merged
 
 func save_settings(settings: Dictionary) -> bool:

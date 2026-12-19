@@ -17,9 +17,9 @@ func _handle_get_request(peer: StreamPeerTCP, parsed: Dictionary) -> void:
 func _handle_options_request(peer: StreamPeerTCP, parsed: Dictionary) -> void:
 	if str(parsed.get("path", "")).begins_with("/cli/v1"):
 		var response: String = "HTTP/1.1 204 No Content\r\n"
-		response += "Access-Control-Allow-Origin: " + _cors_origin + "\r\n"
+		response += _cors_header()
 		response += "Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n"
-		response += "Access-Control-Allow-Headers: Content-Type, Authorization, X-GDMCP-API-Version\r\n"
+		response += "Access-Control-Allow-Headers: " + MCP_CORS_REQUEST_HEADERS + ", X-GDMCP-API-Version\r\n"
 		response += "Access-Control-Max-Age: 86400\r\n\r\n"
 		peer.put_data(response.to_utf8_buffer())
 		peer.disconnect_from_host()
@@ -68,7 +68,7 @@ func _send_json_status(peer: StreamPeerTCP, status: int, data: Dictionary) -> vo
 	var header: String = "HTTP/1.1 " + str(status) + " " + _status_text(status) + "\r\n"
 	header += "Content-Type: application/json; charset=utf-8\r\n"
 	header += "Content-Length: " + str(body.size()) + "\r\n"
-	header += "Access-Control-Allow-Origin: " + _cors_origin + "\r\n"
+	header += _cors_header()
 	header += "Connection: close\r\n\r\n"
 	peer.put_data(header.to_utf8_buffer() + body)
 	peer.disconnect_from_host()
@@ -84,7 +84,3 @@ func _status_text(status: int) -> String:
 		413: return "Payload Too Large"
 		422: return "Unprocessable Content"
 		_: return "Error"
-
-func _is_loopback(peer: StreamPeerTCP) -> bool:
-	var host: String = peer.get_connected_host()
-	return host == "127.0.0.1" or host == "::1" or host == "0:0:0:0:0:0:0:1"

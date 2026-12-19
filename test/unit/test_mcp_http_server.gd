@@ -91,6 +91,22 @@ func test_set_remote_config():
 	assert_eq(_http_server._allow_remote, true, "Allow remote should be true")
 	assert_eq(_http_server._cors_origin, "http://localhost:3000", "CORS origin should be set")
 
+func test_bind_addresses_cover_both_local_ip_families():
+	_http_server.set_remote_config(false, "*")
+	assert_eq(
+		_http_server._get_bind_addresses(),
+		PackedStringArray(["127.0.0.1", "::1"]),
+		"Local mode should bind both IPv4 and IPv6 loopback"
+	)
+
+func test_remote_bind_address_covers_all_interfaces():
+	_http_server.set_remote_config(true, "*")
+	assert_eq(
+		_http_server._get_bind_addresses(),
+		PackedStringArray(["*"]),
+		"Remote mode should bind all interfaces"
+	)
+
 func test_max_request_size_constant():
 	assert_eq(_http_server.MAX_REQUEST_SIZE, 1024 * 1024, "Max request size should be 1MB")
 
@@ -108,3 +124,28 @@ func test_http_server_send_raw_message_logs():
 	var test_message: Dictionary = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed", "params": {}}
 	_http_server.send_raw_message(test_message)
 	assert_true(true, "send_raw_message should not crash when no SSE connections")
+
+
+func test_default_allows_native_loopback_only():
+	assert_true(_http_server._request_headers_allowed({"host": "127.0.0.1:9080"}))
+	assert_true(_http_server._request_headers_allowed({"host": "[::1]:9080"}))
+	assert_false(_http_server._request_headers_allowed({"host": "example.test:9080"}))
+	assert_false(_http_server._request_headers_allowed({"host": "localhost", "origin": "https://example.test"}))
+	assert_eq(_http_server._cors_header(), "")
+
+func test_origin_requires_an_exact_explicit_match():
+	_http_server.set_remote_config(false, "*")
+	assert_false(_http_server._request_headers_allowed({"host": "localhost", "origin": "https://example.test"}))
+	_http_server.set_remote_config(false, "https://editor.example.test")
+	assert_true(_http_server._request_headers_allowed({"host": "localhost", "origin": "https://editor.example.test"}))
+	assert_false(_http_server._request_headers_allowed({"host": "localhost", "origin": "null"}))
+	assert_true(_http_server._cors_header().contains("https://editor.example.test"))
+
+func test_remote_start_requires_configured_authentication():
+	_http_server.set_remote_config(true, "")
+	assert_false(_http_server.start())
+	assert_false(_http_server.is_running())
+
+func test_ambiguous_policy_headers_are_not_accepted():
+	var parsed: Dictionary = _http_server._parse_http_request("GET /mcp HTTP/1.1\r\nHost: example.test\r\nHost: localhost\r\n\r\n")
+	assert_false(_http_server._request_headers_allowed(parsed["headers"]))

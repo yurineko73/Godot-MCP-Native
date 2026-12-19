@@ -80,6 +80,9 @@ func validate_request(headers: Dictionary) -> bool:
 
 ## 返回 WWW-Authenticate 头（用于 401 响应）
 ## @returns: String - WWW-Authenticate 头值
+func is_configured() -> bool:
+	return _enabled and not _token.is_empty()
+
 func get_www_authenticate_header() -> String:
 	return SCHEME + ' realm="Godot MCP Native", error="invalid_token"'
 

@@ -258,7 +258,7 @@ func _create_settings_tab() -> VBoxContainer:
 	cors_hbox.add_child(_cors_origin_label)
 
 	_cors_origin_edit = LineEdit.new()
-	_cors_origin_edit.text = "*"
+	_cors_origin_edit.placeholder_text = _tr("ui.cors_origin_placeholder")
 	_cors_origin_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cors_origin_edit.text_changed.connect(_on_cors_origin_changed)
 	cors_hbox.add_child(_cors_origin_edit)
@@ -403,7 +403,9 @@ func _update_ui_state() -> void:
 		_status_label.text = _tr("ui.status_running")
 		_status_label.add_theme_color_override("font_color", Color.GREEN)
 	else:
-		_status_label.text = _tr("ui.status_stopped")
+		var auth_required: bool = _plugin and _plugin.has_method("start_requires_auth") \
+			and _plugin.start_requires_auth()
+		_status_label.text = _tr("ui.remote_auth_required") if auth_required else _tr("ui.status_stopped")
 		_status_label.add_theme_color_override("font_color", Color.RED)
 
 	if _start_button:
@@ -445,7 +447,7 @@ func _update_ui_state() -> void:
 			_allow_remote_check.button_pressed = _plugin.allow_remote if _plugin.get("allow_remote") != null else false
 
 		if _cors_origin_edit:
-			_cors_origin_edit.text = _plugin.cors_origin if _plugin.get("cors_origin") != null else "*"
+			_cors_origin_edit.text = _plugin.cors_origin if _plugin.get("cors_origin") != null else ""
 
 		if _rate_limit_spin:
 			_rate_limit_spin.value = _plugin.rate_limit if _plugin.get("rate_limit") != null else 100
@@ -455,6 +457,7 @@ func _update_ui_state() -> void:
 
 	if _http_config_container:
 		_set_controls_disabled(_http_config_container, is_running)
+		_http_config_container.tooltip_text = _tr("ui.http_settings_locked") if is_running else ""
 
 	if _auth_token_edit:
 		var auth_on: bool = _auth_enabled_check.button_pressed if _auth_enabled_check else false
@@ -710,6 +713,8 @@ func _refresh_translations() -> void:
 		_vibe_coding_mode_check.text = _tr("ui.vibe_coding_mode")
 	if _auth_token_edit:
 		_auth_token_edit.placeholder_text = _tr("ui.token_placeholder")
+	if _cors_origin_edit:
+		_cors_origin_edit.placeholder_text = _tr("ui.cors_origin_placeholder")
 	if _transport_title_label:
 		_transport_title_label.text = _tr("ui.transport_settings")
 	if _transport_mode_label:
@@ -804,7 +809,7 @@ func _save_settings() -> void:
 		"auth_token": _auth_token_edit.text if _auth_token_edit else "",
 		"sse_enabled": _sse_enabled_check.button_pressed if _sse_enabled_check else true,
 		"allow_remote": _allow_remote_check.button_pressed if _allow_remote_check else false,
-		"cors_origin": _cors_origin_edit.text if _cors_origin_edit else "*",
+		"cors_origin": _cors_origin_edit.text if _cors_origin_edit else "",
 		"auto_start": _auto_start_check.button_pressed if _auto_start_check else false,
 		"log_level": _log_level_option.selected if _log_level_option else 2,
 		"security_level": _security_level_option.selected if _security_level_option else 1,

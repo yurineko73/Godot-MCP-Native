@@ -72,7 +72,8 @@ The plugin provides two transport modes:
 #### HTTP Mode (for remote access)
 - Best for: Network-based AI integration
 - Configuration: Set `transport_mode = "http"` and configure `http_port` (default: 9080)
-- Optional: Enable `auth_enabled` and set `auth_token` for security
+- By default HTTP listens on IPv4 and IPv6 loopback only. To allow network access, enable `allow_remote` and Bearer authentication (`auth_enabled` with an `auth_token` of at least 16 characters). Put network traffic behind a trusted HTTPS reverse proxy.
+- Browser origins are denied by default, including legacy `cors_origin = "*"`. To opt in, set `cors_origin` to one exact origin (scheme, host, and port if non-default). Native CLI and MCP clients without an Origin header do not require this setting.
 
 #### Headless / Command-line Launch
 Launch the editor in headless MCP-server mode:

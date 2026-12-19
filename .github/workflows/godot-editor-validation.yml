@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'addons/godot_mcp/**'
+      - 'test/integration/test_editor_debugger_error_logs.py'
       - 'test/unit/**'
       - 'test/integration/test_editor_panel_lifecycle.py'
       - 'project.godot'
@@ -68,6 +69,8 @@ jobs:
           if ([int]$report.testsuites.tests -le 0 -or [int]$report.testsuites.failures -ne 0) {
             throw 'Missing tests or failing GUT results.'
           }
+      - name: Read real debugger Errors rows in the localized tab layout
+        run: python test/integration/test_editor_debugger_error_logs.py
       - name: Test the full plugin editor lifecycle
         run: python test/integration/test_editor_panel_lifecycle.py
       - name: Upload GUT results

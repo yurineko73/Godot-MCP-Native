@@ -96,6 +96,23 @@ godot --editor --path /path/to/projectB -- --mcp-server --mcp-port=19081
 | `--mcp-port=N` | `1024`–`65535` | Override `http_port` (out-of-range values ignored) |
 | `--mcp-transport=MODE` | `http` \| `stdio` | Override `transport_mode` (unknown values ignored) |
 
+### Connecting with Claude Code
+
+With [Claude Code installed](https://code.claude.com/docs/en/setup), enable the
+Godot MCP Native plugin and click **Start Server** in the Godot MCP panel in HTTP mode. Keep remote
+access disabled for a local client. In a terminal at your Godot project root:
+
+```bash
+claude mcp add --transport http --scope local godot-mcp http://127.0.0.1:9080/mcp
+claude mcp get godot-mcp
+```
+
+Replace `9080` if you changed the plugin's port. In an interactive Claude Code
+session, use `/mcp` to check the connection. No `mcp-remote` bridge or `gdmcp`
+binary is needed for this native connection. If you prefer the shell workflow,
+install the optional [gdmcp CLI](cli/gdmcp/README.md) instead and run
+`gdmcp --json doctor` from the Godot project root.
+
 ### Connecting with Claude Desktop
 
 First, install the `mcp-remote` package:

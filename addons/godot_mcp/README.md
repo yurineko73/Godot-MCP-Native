@@ -60,6 +60,10 @@ The plugin provides two transport modes:
 - Configuration: Set `transport_mode = "http"` and configure `http_port` (default: 9080)
 - Optional: Enable `auth_enabled` and set `auth_token` for security
 
+### Connecting with Claude Code
+
+See the [Claude Code setup guide](https://github.com/yurineko73/Godot-MCP-Native#connecting-with-claude-code) for the native HTTP connection (no `mcp-remote` required).
+
 ### Connecting with Claude Desktop
 
 First, install the `mcp-remote` package:

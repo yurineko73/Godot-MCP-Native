@@ -59,6 +59,10 @@
 - 配置：在插件设置中设置 `transport_mode = "http"` 并配置 `http_port`（默认：9080）
 - 可选：启用 `auth_enabled` 并设置 `auth_token` 以保障安全
 
+### 连接 Claude Code
+
+参考[原生 HTTP 接入步骤](https://github.com/yurineko73/Godot-MCP-Native/blob/main/README.zh.md#连接-claude-code)，无需安装 `mcp-remote`。
+
 ### 连接 Claude Desktop
 
 首先安装 `mcp-remote` 包：

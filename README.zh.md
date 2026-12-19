@@ -90,6 +90,21 @@ godot --editor --path /path/to/projectB -- --mcp-server --mcp-port=19081
 | `--mcp-port=N` | `1024`–`65535` | 覆盖 `http_port`（超出范围的值将被忽略） |
 | `--mcp-transport=MODE` | `http` \| `stdio` | 覆盖 `transport_mode`（未知值将被忽略） |
 
+### 连接 Claude Code
+
+先按[官方说明安装 Claude Code](https://code.claude.com/docs/en/setup)，再在 Godot 编辑器
+启用 Godot MCP Native，在 Godot MCP 面板选择 HTTP 并启动服务。本机客户端不需要开启远程访问。在 Godot 项目
+根目录打开终端，执行：
+
+```bash
+claude mcp add --transport http --scope local godot-mcp http://127.0.0.1:9080/mcp
+claude mcp get godot-mcp
+```
+
+如果修改过插件端口，把 `9080` 换成实际端口。进入 Claude Code 后，可用 `/mcp` 检查
+连接。原生连接不需要 `mcp-remote` 或 `gdmcp`。如果更喜欢走终端工具，也可以单独安装
+[gdmcp CLI](cli/gdmcp/README.md)，再在 Godot 项目根目录运行 `gdmcp --json doctor`。
+
 ### 连接 Claude Desktop
 
 首先安装 `mcp-remote` 包：

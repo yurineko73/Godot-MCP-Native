@@ -374,3 +374,26 @@ func test_request_key_omits_empty_match_fields():
 	assert_true(key.contains("mcp:runtime_info"), "Key should contain response_messages")
 	# It should NOT end with an extra dangling separator from empty match_fields
 	assert_false(key.ends_with("|"), "Key should not end with |")
+
+func test_execute_script_mcp_description_explains_optional_bindings() -> void:
+	var core: RefCounted = load("res://addons/godot_mcp/native_mcp/mcp_server_core.gd").new()
+	var debug_tools: RefCounted = DebugToolsNative.new()
+	debug_tools._register_execute_script(core)
+	var response: Dictionary = core._handle_tools_list({"id": 1, "method": "tools/list"})
+	var tools: Array = response.get("result", {}).get("tools", [])
+	assert_eq(tools.size(), 1)
+	if tools.is_empty():
+		return
+	var tool: Dictionary = tools[0]
+	assert_string_contains(tool.get("description", ""), "bind_objects")
+	assert_string_contains(tool.get("description", ""), "already bound")
+	var input_schema: Dictionary = tool.get("inputSchema", {})
+	var bindings: Dictionary = input_schema.get("properties", {}).get("bind_objects", {})
+	assert_eq(bindings.get("type"), "object")
+	assert_false(input_schema.get("required", []).has("bind_objects"))
+	assert_string_contains(bindings.get("description", ""), "bonus")
+	var result: Dictionary = debug_tools._tool_execute_script({
+		"code": "bonus + 2", "bind_objects": {"bonus": 3},
+	})
+	assert_eq(result.get("status"), "success")
+	assert_eq(result.get("result"), "5")

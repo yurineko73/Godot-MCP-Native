@@ -4,6 +4,8 @@
 class_name ProjectToolsNative
 extends RefCounted
 
+const ResourceDependents = preload("res://addons/godot_mcp/utils/resource_dependents.gd")
+
 var _editor_interface: EditorInterface = null
 
 func initialize(editor_interface: EditorInterface) -> void:
@@ -45,6 +47,7 @@ func register_tools(server_core: RefCounted) -> void:
 	_register_get_resource_uid_info(server_core)
 	_register_fix_resource_uid(server_core)
 	_register_get_resource_dependencies(server_core)
+	_register_find_resource_dependents(server_core)
 	_register_scan_missing_resource_dependencies(server_core)
 	_register_scan_cyclic_resource_dependencies(server_core)
 	_register_detect_broken_scripts(server_core)
@@ -2101,6 +2104,72 @@ func _tool_get_resource_dependencies(params: Dictionary) -> Dictionary:
 		"dependency_count": dependencies.size(),
 		"dependencies": dependencies
 	}
+
+func _register_find_resource_dependents(server_core: RefCounted) -> void:
+	var input_schema: Dictionary = {
+		"type": "object",
+		"properties": {
+			"path": {"type": "string", "description": "Existing project resource path (res://) or known uid://."},
+			"max_depth": {"type": "integer", "minimum": 1, "maximum": 12, "default": 4, "description": "Maximum reverse links; 1 returns direct owners."},
+			"limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100, "description": "Maximum owner chains in the response."}
+		},
+		"required": ["path"]
+	}
+	var output_schema: Dictionary = {
+		"type": "object",
+		"properties": {
+			"resource_path": {"type": "string"},
+			"max_depth": {"type": "integer"},
+			"limit": {"type": "integer"},
+			"dependents": {"type": "array", "items": {
+				"type": "object",
+				"properties": {
+					"path": {"type": "string"},
+					"depth": {"type": "integer"},
+					"chain": {"type": "array", "items": {"type": "string"}}
+				},
+				"required": ["path", "depth", "chain"]
+			}},
+			"returned_count": {"type": "integer"},
+			"scanned_resources": {"type": "integer"},
+			"scan_complete": {"type": "boolean", "description": "True when all candidates in the tool's static metadata scope were scanned."},
+			"scan_limits": {"type": "array", "items": {"type": "string"}},
+			"depth_limited": {"type": "boolean", "description": "More owners were found beyond max_depth; false if result limit stopped the search first."},
+			"result_limited": {"type": "boolean"},
+			"truncated": {"type": "boolean"}
+		}
+	}
+	var annotations: Dictionary = {
+		"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false
+	}
+	server_core.register_tool(
+		"find_resource_dependents",
+		"Find project resources that directly or transitively reference a resource. Returns one shortest chain per owner using Godot's static resource metadata, not dynamic script loads.",
+		input_schema, Callable(self, "_tool_find_resource_dependents"), output_schema, annotations,
+		"supplementary", "Project-Advanced"
+	)
+
+func _tool_find_resource_dependents(params: Dictionary) -> Dictionary:
+	var raw_path: Variant = params.get("path")
+	if not raw_path is String:
+		return {"error": "Expected an existing res:// path or known uid:// in path"}
+	var target: String = ResourceDependents.resolve_target(raw_path)
+	if target.is_empty():
+		return {"error": "Resource path does not resolve to an existing project file"}
+	var max_depth: int = _resource_dependents_bound(params.get("max_depth", 4), 1, 12)
+	if max_depth < 0:
+		return {"error": "max_depth must be an integer from 1 to 12"}
+	var limit: int = _resource_dependents_bound(params.get("limit", 100), 1, 500)
+	if limit < 0:
+		return {"error": "limit must be an integer from 1 to 500"}
+	return ResourceDependents.scan(target, max_depth, limit)
+
+func _resource_dependents_bound(value: Variant, lower: int, upper: int) -> int:
+	if not (value is int or value is float) or not is_finite(value):
+		return -1
+	if value < lower or value > upper or value != int(value):
+		return -1
+	return int(value)
 
 # ============================================================================
 # scan_missing_resource_dependencies - 扫描缺失依赖

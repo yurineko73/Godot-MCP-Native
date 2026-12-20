@@ -286,7 +286,10 @@ fn spawn_mock_server() -> (String, mpsc::Receiver<String>, thread::JoinHandle<()
                 let headers = String::from_utf8_lossy(&request[..headers_end]);
                 let content_length = headers
                     .lines()
-                    .find_map(|line| line.strip_prefix("Content-Length: "))
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length").then_some(value)
+                    })
                     .and_then(|value| value.trim().parse::<usize>().ok())
                     .unwrap_or(0);
                 if request.len() >= headers_end + 4 + content_length {
@@ -495,4 +498,128 @@ fn batch_schema_preflight_catches_wrong_argument_type() {
             "arguments.count must be a integer",
         ));
     server_thread.join().unwrap();
+}
+
+fn diagnostic_request(args: &[&str]) -> (String, serde_json::Value) {
+    let (url, request_rx, server_thread) = spawn_mock_server();
+    Command::cargo_bin("gdmcp")
+        .unwrap()
+        .args(["--json", "--url", &url])
+        .args(args)
+        .assert()
+        .success();
+
+    let request = request_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    server_thread.join().unwrap();
+    let (headers, body) = request.split_once("\r\n\r\n").unwrap();
+    (headers.to_string(), serde_json::from_str(body).unwrap())
+}
+
+#[test]
+fn where_used_sends_scan_bounds_to_the_tool_not_output_projection() {
+    let (headers, body) = diagnostic_request(&[
+        "resources",
+        "where-used",
+        "uid://dabc",
+        "--max-depth",
+        "2",
+        "--limit",
+        "25",
+    ]);
+    assert!(headers.contains("/cli/v1/tools/find_resource_dependents/execute"));
+    assert_eq!(
+        body["arguments"],
+        serde_json::json!({
+            "path": "uid://dabc", "max_depth": 2, "limit": 25
+        })
+    );
+    assert_eq!(body["allow_open_world"], false);
+    assert_eq!(body["apply_confirmed"], false);
+    assert!(body["limit"].is_null());
+}
+
+#[test]
+fn trace_passes_ordered_properties_and_session_without_apply() {
+    let (headers, body) = diagnostic_request(&[
+        "runtime",
+        "trace",
+        "/root/Player",
+        "--properties",
+        "score,velocity",
+        "--frames",
+        "30",
+        "--session-id",
+        "0",
+        "--timeout-ms",
+        "2500",
+        "--max-bytes",
+        "262144",
+    ]);
+    assert!(headers.contains("/cli/v1/tools/trace_runtime_properties/execute"));
+    assert_eq!(
+        body["arguments"],
+        serde_json::json!({
+            "node_path": "/root/Player", "properties": ["score", "velocity"],
+            "frames": 30, "session_id": 0, "timeout_ms": 2500
+        })
+    );
+    assert_eq!(body["allow_open_world"], true);
+    assert_eq!(body["apply_confirmed"], false);
+    assert_eq!(body["max_bytes"], 262144);
+}
+
+#[test]
+fn diagnose_animation_only_sends_optional_values_when_present() {
+    let (headers, body) = diagnostic_request(&[
+        "runtime",
+        "diagnose-animation",
+        "/root/Alice/AnimationPlayer",
+    ]);
+    assert!(headers.contains("/cli/v1/tools/diagnose_runtime_animation/execute"));
+    assert_eq!(
+        body["arguments"],
+        serde_json::json!({
+            "node_path": "/root/Alice/AnimationPlayer"
+        })
+    );
+    assert_eq!(body["allow_open_world"], true);
+    assert_eq!(body["apply_confirmed"], false);
+}
+
+#[test]
+fn diagnostic_cli_rejects_invalid_bounds_before_network() {
+    for args in [
+        vec![
+            "resources",
+            "where-used",
+            "res://A.tscn",
+            "--max-depth",
+            "0",
+        ],
+        vec!["resources", "where-used", "res://A.tscn", "--limit", "501"],
+        vec![
+            "runtime",
+            "trace",
+            "/root/Player",
+            "--properties",
+            "score",
+            "--frames",
+            "121",
+        ],
+        vec!["runtime", "trace", "/root/Player", "--properties", "x,x"],
+        vec![
+            "runtime",
+            "trace",
+            "/root/Player",
+            "--properties",
+            "a,b,c,d,e,f,g,h,i",
+        ],
+        vec!["runtime", "diagnose-animation", "AnimationPlayer"],
+    ] {
+        Command::cargo_bin("gdmcp")
+            .unwrap()
+            .args(args)
+            .assert()
+            .code(2);
+    }
 }

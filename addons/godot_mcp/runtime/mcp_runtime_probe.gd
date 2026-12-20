@@ -1,10 +1,14 @@
 extends Node
 
 const CAPTURE_PREFIX: StringName = &"mcp"
+const ANIMATION_DIAGNOSTIC = preload("res://addons/godot_mcp/runtime/animation_diagnostic.gd")
 var _capture_registered: bool = false
 var _probe_ready_sent: bool = false
+var _property_trace: Dictionary = {}
+var _animation_diagnostic_running: bool = false
 
 func _ready() -> void:
+	set_physics_process(false)
 	_ensure_debugger_capture_registered()
 	set_process(not _capture_registered)
 
@@ -41,6 +45,13 @@ func _capture_mcp_message(message: String, data: Array) -> bool:
 	match message:
 		"ping":
 			EngineDebugger.send_message("mcp:pong", [_get_runtime_info()])
+			return true
+		"start_property_trace":
+			_start_property_trace(data)
+			return true
+		"cancel_property_trace":
+			if data.size() == 1 and data[0] == _property_trace.get("id"):
+				_clear_property_trace()
 			return true
 		"get_runtime_info":
 			EngineDebugger.send_message("mcp:runtime_info", [_get_runtime_info()])
@@ -97,6 +108,9 @@ func _capture_mcp_message(message: String, data: Array) -> bool:
 			return _handle_stop_animation(data)
 		"get_animation_state":
 			return _handle_get_animation_state(data)
+		"diagnose_animation":
+			_handle_diagnose_animation(data)
+			return true
 		"get_animation_tree_state":
 			return _handle_get_animation_tree_state(data)
 		"set_animation_tree_active":
@@ -203,6 +217,134 @@ func _handle_get_memory_trend(data: Array) -> bool:
 		"samples": samples
 	}])
 	return true
+
+func _start_property_trace(data: Array) -> void:
+	if data.is_empty() or not data[0] is String or data[0].length() > 96:
+		return
+	var trace_id: String = data[0]
+	if data.size() != 5 or not data[1] is String or not data[2] is Array or not data[3] is int or not data[4] is int:
+		_trace_error(trace_id, "invalid_arguments")
+		return
+	var path: String = data[1]
+	var names: Array = data[2]
+	var frames: int = data[3]
+	var timeout_ms: int = data[4]
+	if not path.begins_with("/root/") or path.length() > 512 or path.contains(":") or names.is_empty() or names.size() > 8 or frames < 1 or frames > 120 or timeout_ms < 1 or timeout_ms > 10000:
+		_trace_error(trace_id, "invalid_arguments")
+		return
+	for part: String in path.trim_prefix("/root/").split("/"):
+		if part.is_empty() or part == "." or part == "..":
+			_trace_error(trace_id, "invalid_arguments")
+			return
+	var scene: Node = get_tree().current_scene
+	var target: Node = get_node_or_null(NodePath(path))
+	if scene == null:
+		_trace_error(trace_id, "no_running_scene")
+		return
+	if target == null or target.is_queued_for_deletion() or (target != scene and not scene.is_ancestor_of(target)):
+		_trace_error(trace_id, "target_not_found")
+		return
+	if not _property_trace.is_empty():
+		_trace_error(trace_id, "trace_busy")
+		return
+	var available: Dictionary = {}
+	for entry: Dictionary in target.get_property_list():
+		available[str(entry["name"])] = true
+	var seen: Dictionary = {}
+	for name: Variant in names:
+		if not name is String or name.length() > 64 or not name.is_valid_identifier() or seen.has(name):
+			_trace_error(trace_id, "invalid_arguments")
+			return
+		if not available.has(name):
+			_trace_error(trace_id, "property_not_found")
+			return
+		seen[name] = true
+	_property_trace = {
+		"id": trace_id,
+		"path": path,
+		"names": names.duplicate(),
+		"frames": frames,
+		"frame": 0,
+		"scene_id": scene.get_instance_id(),
+		"target_id": target.get_instance_id(),
+		"previous": {},
+		"samples": [],
+		"deadline": Time.get_ticks_msec() + timeout_ms
+	}
+	set_physics_process(true)
+	get_tree().create_timer(timeout_ms / 1000.0, true, false, true).timeout.connect(
+		_on_property_trace_timeout.bind(trace_id), CONNECT_ONE_SHOT
+	)
+
+func _physics_process(_delta: float) -> void:
+	if _property_trace.is_empty():
+		return
+	var trace_id: String = _property_trace["id"]
+	if Time.get_ticks_msec() >= int(_property_trace["deadline"]):
+		_on_property_trace_timeout(trace_id)
+		return
+	var scene: Node = get_tree().current_scene
+	if scene == null or scene.is_queued_for_deletion() or scene.get_instance_id() != int(_property_trace["scene_id"]):
+		_finish_property_trace(trace_id, {"status": "error", "error_code": "scene_changed"})
+		return
+	var target: Node = get_node_or_null(NodePath(_property_trace["path"]))
+	if target == null or target.is_queued_for_deletion() or target.get_instance_id() != int(_property_trace["target_id"]):
+		_finish_property_trace(trace_id, {"status": "error", "error_code": "target_lost"})
+		return
+	var frame: int = int(_property_trace["frame"]) + 1
+	_property_trace["frame"] = frame
+	var previous: Dictionary = _property_trace["previous"]
+	var changes: Dictionary = {}
+	for name: String in _property_trace["names"]:
+		var value: Variant = target.get(name)
+		if not _is_supported_trace_value(value):
+			_finish_property_trace(trace_id, {"status": "error", "error_code": "unsupported_property_value", "property": name})
+			return
+		if not previous.has(name) or previous[name] != value:
+			previous[name] = value
+			changes[name] = _serialize_value(value)
+	if not changes.is_empty():
+		_property_trace["samples"].append({"frame": frame, "changes": changes})
+	if frame >= int(_property_trace["frames"]):
+		_finish_property_trace(trace_id, {
+			"status": "success", "node_path": _property_trace["path"],
+			"frames": frame, "samples": _property_trace["samples"]
+		})
+
+func _is_supported_trace_value(value: Variant) -> bool:
+	match typeof(value):
+		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_VECTOR2I:
+			return true
+		TYPE_STRING:
+			return value.length() <= 128
+		TYPE_FLOAT:
+			return is_finite(value)
+		TYPE_VECTOR2, TYPE_VECTOR3:
+			return value.is_finite()
+		TYPE_COLOR:
+			return is_finite(value.r) and is_finite(value.g) and is_finite(value.b) and is_finite(value.a)
+		_:
+			return false
+
+func _on_property_trace_timeout(trace_id: String) -> void:
+	if trace_id == _property_trace.get("id"):
+		_finish_property_trace(trace_id, {"status": "timeout", "error_code": "trace_timeout"})
+
+func _trace_error(trace_id: String, code: String) -> void:
+	_send_property_trace_result(trace_id, {"status": "error", "error_code": code})
+
+func _clear_property_trace() -> void:
+	_property_trace = {}
+	set_physics_process(false)
+
+func _finish_property_trace(trace_id: String, result: Dictionary) -> void:
+	_clear_property_trace()
+	_send_property_trace_result(trace_id, result)
+
+func _send_property_trace_result(trace_id: String, result: Dictionary) -> void:
+	if EngineDebugger.is_active():
+		result["trace_id"] = trace_id
+		EngineDebugger.send_message("mcp:property_trace_result", [result])
 
 func _serialize_node(node: Node, depth: int, max_depth: int, include_properties: bool = false) -> Dictionary:
 	var result: Dictionary = {
@@ -607,6 +749,30 @@ func _handle_get_animation_state(data: Array) -> bool:
 		return true
 	EngineDebugger.send_message("mcp:animation_state", [_serialize_animation_state(player)])
 	return true
+
+func _handle_diagnose_animation(data: Array) -> void:
+	if data.size() != 3 or not data[0] is String or not data[1] is String or not data[2] is int:
+		return
+	var response_name: String = "mcp:animation_diagnostic_%d" % int(data[2])
+	var player: Node = _resolve_target_node(data[0])
+	if not player is AnimationPlayer:
+		EngineDebugger.send_message(response_name, [{"error": "node_path must resolve to an AnimationPlayer"}])
+		return
+	var explicit_skeleton: Skeleton3D = null
+	if not String(data[1]).is_empty():
+		var resolved: Node = _resolve_target_node(data[1])
+		if not resolved is Skeleton3D:
+			EngineDebugger.send_message(response_name, [{"error": "skeleton_path must resolve to a Skeleton3D"}])
+			return
+		explicit_skeleton = resolved
+	if _animation_diagnostic_running:
+		EngineDebugger.send_message(response_name, [{"error": "An animation diagnostic is already sampling this runtime"}])
+		return
+	_animation_diagnostic_running = true
+	var diagnostic: Dictionary = await ANIMATION_DIAGNOSTIC.observe(player, explicit_skeleton)
+	_animation_diagnostic_running = false
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message(response_name, [diagnostic])
 
 func _handle_get_animation_tree_state(data: Array) -> bool:
 	if data.is_empty():

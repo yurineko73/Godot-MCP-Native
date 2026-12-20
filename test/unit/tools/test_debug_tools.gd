@@ -397,3 +397,19 @@ func test_execute_script_mcp_description_explains_optional_bindings() -> void:
 	})
 	assert_eq(result.get("status"), "success")
 	assert_eq(result.get("result"), "5")
+
+func test_runtime_trace_rejects_unbounded_or_indirect_requests():
+	var tool: RefCounted = load("res://addons/godot_mcp/tools/debug_tools_native.gd").new()
+	var valid: Dictionary = {"node_path": "/root/Game/Player", "properties": ["position", "score"], "frames": 120}
+	assert_eq(tool._validate_trace_runtime_properties(valid), "")
+	for invalid: Dictionary in [
+		{"node_path": "/root/Game/../Autoload"},
+		{"properties": ["position:x"]},
+		{"properties": ["position", "position"]},
+		{"properties": ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]},
+		{"frames": 121},
+		{"frames": 1.2},
+		{"session_id": -1},
+		{"timeout_ms": 10001}
+	]:
+		assert_eq(tool._tool_trace_runtime_properties(valid.merged(invalid, true)).error_code, "invalid_arguments")

@@ -287,6 +287,16 @@ pub enum ResourcesCommand {
         #[arg(long, value_delimiter = ',')]
         fields: Option<Vec<String>>,
     },
+    /// Find resources that depend on this path, with reference chains.
+    WhereUsed {
+        path: String,
+        #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u32).range(1..=12))]
+        max_depth: u32,
+        #[arg(long, default_value_t = 100, value_parser = clap::value_parser!(u32).range(1..=500))]
+        limit: u32,
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1024..=4194304))]
+        max_bytes: Option<u32>,
+    },
     Resolve {
         name: String,
     },
@@ -349,6 +359,30 @@ pub enum RuntimeCommand {
     },
     #[command(subcommand)]
     Nodes(RuntimeNodesCommand),
+    /// Read selected properties over a bounded window of physics frames.
+    Trace {
+        node_path: String,
+        #[arg(long, required = true, value_delimiter = ',')]
+        properties: Vec<String>,
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u32).range(1..=120))]
+        frames: u32,
+        #[arg(long)]
+        session_id: Option<u32>,
+        #[arg(long, value_parser = clap::value_parser!(u32).range(100..=10000))]
+        timeout_ms: Option<u32>,
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1024..=4194304))]
+        max_bytes: Option<u32>,
+    },
+    /// Diagnose 3D animation track, bone-motion, and skin binding issues.
+    DiagnoseAnimation {
+        node_path: String,
+        #[arg(long)]
+        skeleton_path: Option<String>,
+        #[arg(long)]
+        session_id: Option<u32>,
+        #[arg(long)]
+        timeout_ms: Option<u32>,
+    },
     Screenshot {
         #[arg(long, default_value = "user://mcp_runtime_capture.jpg")]
         save_path: String,

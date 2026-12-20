@@ -18,7 +18,7 @@
 
 ## 工具概述
 
-Godot MCP Native 实现了 **155 个工具**，分为 6 大类（含核心和补充工具）：
+Godot MCP Native 实现了 **158 个工具**，分为 6 大类（含核心和补充工具）：
 
 | 类别 | 核心工具 | 补充工具 | 总计 | 源文件 | 用途 |
 |------|----------|----------|------|--------|------|
@@ -26,8 +26,8 @@ Godot MCP Native 实现了 **155 个工具**，分为 6 大类（含核心和补
 | [Script Tools](#script-tools) | 7 | 7 | 14 | `script_tools_native.gd` | 脚本管理（读取、创建、修改、分析、附加、验证、搜索、符号索引） |
 | [Scene Tools](#scene-tools) | 4 | 4 | 8 | `scene_tools_native.gd` | 场景管理（创建、保存、打开、列出） |
 | [Editor Tools](#editor-tools) | 4 | 12 | 16 | `editor_tools_native.gd` | 编辑器操作（运行、停止、状态、截图、信号、导出、选择） |
-| [Debug Tools](#debug-tools) | 3 | 68 | 71 | `debug_tools_native.gd` | 调试和运行时（日志、断点、栈帧、Profiler、运行时探针、动画、音频、着色器、瓦片地图） |
-| [Project Tools](#project-tools) | 3 | 23 | 26 | `project_tools_native.gd` | 项目配置（信息、设置、测试、输入映射、自动加载、全局类、资源诊断） |
+| [Debug Tools](#debug-tools) | 3 | 70 | 73 | `debug_tools_native.gd` | 调试和运行时（日志、断点、栈帧、Profiler、运行时探针、动画、音频、着色器、瓦片地图） |
+| [Project Tools](#project-tools) | 3 | 24 | 27 | `project_tools_native.gd` | 项目配置（信息、设置、测试、输入映射、自动加载、全局类、资源诊断） |
 
 ### Vibe Coding / 免打扰模式
 
@@ -1672,7 +1672,7 @@ Godot MCP Native 实现了 **155 个工具**，分为 6 大类（含核心和补
 
 ---
 
-### 60. await_scene_ready
+### 59. await_scene_ready
 
 轮询运行时直到指定场景加载就绪。内部轮询 `get_runtime_info()` 的 `current_scene` 字段直到匹配请求的场景名。
 
@@ -1705,7 +1705,7 @@ Godot MCP Native 实现了 **155 个工具**，分为 6 大类（含核心和补
 
 ---
 
-### 61. get_runtime_scene_tree
+### 60. get_runtime_scene_tree
 
 从运行中的游戏实例读取实时场景树。
 
@@ -3436,11 +3436,40 @@ Continue：恢复执行。
 
 ---
 
+### 135. trace_runtime_properties
+
+**分组**：Debug-Advanced；只读，需运行时探针和活动的游戏调试会话。
+
+| 参数 | 类型 | 必需 | 说明 |
+|------|------|------|------|
+| `node_path` | string | 是 | 当前运行场景内节点的绝对路径，如 `/root/Main/Player`。 |
+| `properties` | array | 是 | 1–8 个不同的直接属性名，不接受表达式或嵌套路径。 |
+| `frames` | integer | 是 | 1–120 次物理回调。首帧为本次采样的第 1 帧。 |
+| `session_id` | integer | 否 | 多个会话时必须指定。 |
+| `timeout_ms` | integer | 否 | 默认 5000，范围 100–10000，包括等待探针的时间。 |
+
+返回 `status`、`node_path`、`frames`、`samples`。每项包含 `frame` 和 `changes`；首项包含初始值，其后仅记录变化。支持基础标量、有限向量和颜色；不支持对象及任意表达式，不注入输入。读取会调用 Godot 正常的属性 getter，请选择无副作用的字段。不追溯请求之前的数据。超时、换场景或目标消失时不会把不完整结果标为成功。
+
+### 136. diagnose_runtime_animation
+
+**分组**：Debug-Advanced；只读，需要正在运行的 3D `AnimationPlayer`。
+
+| 参数 | 类型 | 必需 | 说明 |
+|------|------|------|------|
+| `node_path` | string | 是 | 运行时 `AnimationPlayer` 路径。 |
+| `skeleton_path` | string | 否 | 多个候选骨架时指定一个 `Skeleton3D`。 |
+| `session_id` | integer | 否 | 多个调试会话时必须指定。 |
+| `timeout_ms` | integer | 否 | 默认 2500，范围 500–10000。 |
+
+返回 `diagnosis` 及相关运行数据：轨道目标解析、`moved_bone_count`、`mesh_links` 和采样时的播放状态。分别核对轨道目标、骨骼是否移动、网格与骨架的引用。暂停或短窗口内未检测到移动时，不可据此认定动画损坏。此工具不改变播放、不自动重新绑定、不验证最终渲染，不支持 2D 骨骼。
+
+---
+
 ## Project-Advanced（补充工具）
 
 这些工具扩展了项目配置管理功能，包括资源创建、项目结构查询、测试运行、输入映射管理、自动加载/全局类查询、资源诊断。需在工具管理面板中启用 `Project-Advanced` 分组后使用。
 
-### 135. list_project_tests
+### 137. list_project_tests
 
 发现 Godot 项目测试目录下的可运行测试。报告 Python 集成测试和 GUT 单元测试，包括每个测试当前是否可运行。
 
@@ -3461,7 +3490,7 @@ Continue：恢复执行。
 
 ---
 
-### 136. run_project_test
+### 138. run_project_test
 
 运行单个项目测试脚本。Python 集成测试使用 python 执行，GUT 单元测试通过 Godot headless 执行。
 
@@ -3485,7 +3514,7 @@ Continue：恢复执行。
 
 ---
 
-### 137. run_project_tests
+### 139. run_project_tests
 
 从目录中发现并运行多个项目测试，聚合通过/失败计数。
 
@@ -3512,7 +3541,7 @@ Continue：恢复执行。
 
 ---
 
-### 138. list_project_input_actions
+### 140. list_project_input_actions
 
 列出 ProjectSettings 中存储的项目 InputMap 动作，包含序列化的输入事件。
 
@@ -3532,7 +3561,7 @@ Continue：恢复执行。
 
 ---
 
-### 139. upsert_project_input_action
+### 141. upsert_project_input_action
 
 在 ProjectSettings 中创建或更新项目 InputMap 动作并保存 `project.godot`。
 
@@ -3558,7 +3587,7 @@ Continue：恢复执行。
 
 ---
 
-### 140. remove_project_input_action
+### 142. remove_project_input_action
 
 从 ProjectSettings 中移除项目 InputMap 动作并保存 `project.godot`。
 
@@ -3578,7 +3607,7 @@ Continue：恢复执行。
 
 ---
 
-### 141. list_project_autoloads
+### 143. list_project_autoloads
 
 列出项目自动加载条目，包含解析后的路径、单例标志和项目设置顺序。
 
@@ -3597,7 +3626,7 @@ Continue：恢复执行。
 
 ---
 
-### 142. list_project_global_classes
+### 144. list_project_global_classes
 
 列出通过 `class_name` 元数据注册的项目全局脚本类。
 
@@ -3616,7 +3645,7 @@ Continue：恢复执行。
 
 ---
 
-### 143. get_class_api_metadata
+### 145. get_class_api_metadata
 
 获取引擎 ClassDB 类或项目全局脚本类的类型化 API 元数据。
 
@@ -3642,7 +3671,7 @@ Continue：恢复执行。
 
 ---
 
-### 144. inspect_csharp_project_support
+### 146. inspect_csharp_project_support
 
 检查 C# / Mono 项目支持文件（.csproj 和 .sln），包括目标框架、程序集元数据和引用。
 
@@ -3664,7 +3693,7 @@ Continue：恢复执行。
 
 ---
 
-### 145. compare_render_screenshots
+### 147. compare_render_screenshots
 
 比较两张截图图像并报告像素差异、RMSE 和基于阈值的匹配状态。
 
@@ -3692,7 +3721,7 @@ Continue：恢复执行。
 
 ---
 
-### 146. inspect_tileset_resource
+### 148. inspect_tileset_resource
 
 检查 TileSet 资源并汇总其源、图集 tile 和场景 tile。
 
@@ -3714,7 +3743,7 @@ Continue：恢复执行。
 
 ---
 
-### 147. reimport_resources
+### 149. reimport_resources
 
 使用 Godot 的 `EditorFileSystem` 导入管线重新导入项目资源。
 
@@ -3737,7 +3766,7 @@ Continue：恢复执行。
 
 ---
 
-### 148. get_import_metadata
+### 150. get_import_metadata
 
 读取源资产的 Godot 导入元数据，包括导入器设置和导入后的产物路径。
 
@@ -3762,7 +3791,7 @@ Continue：恢复执行。
 
 ---
 
-### 149. get_resource_uid_info
+### 151. get_resource_uid_info
 
 检查 Godot ResourceUID 映射，用于资源路径或 `uid://` 标识符。
 
@@ -3787,7 +3816,7 @@ Continue：恢复执行。
 
 ---
 
-### 150. fix_resource_uid
+### 152. fix_resource_uid
 
 确保资源文件有持久的 UID 并刷新编辑器文件系统映射。
 
@@ -3809,7 +3838,7 @@ Continue：恢复执行。
 
 ---
 
-### 151. get_resource_dependencies
+### 153. get_resource_dependencies
 
 使用 Godot 的 `ResourceLoader` 依赖元数据列出解析后的资源依赖。
 
@@ -3829,7 +3858,19 @@ Continue：恢复执行。
 
 ---
 
-### 152. scan_missing_resource_dependencies
+### 154. find_resource_dependents
+
+**分组**：Project-Advanced；只读反向依赖查询。
+
+| 参数 | 类型 | 必需 | 说明 |
+|------|------|------|------|
+| `path` | string | 是 | 资源的 `res://` 路径或引擎已知的 `uid://`。 |
+| `max_depth` | integer | 否 | 1–12，默认 4；1 只返回直接引用。 |
+| `limit` | integer | 否 | 返回链数上限，1–500，默认 100。 |
+
+`dependents` 包含每个引用方的一条最短链，字段为 `path`、`depth`、`chain`，方向为「引用方 → … → 目标」。用 `scan_complete`、`scan_limits`、`depth_limited`、`result_limited`、`truncated` 判断扫描范围和截断。基于 Godot 能解析的静态资源依赖，不保证覆盖动态加载、脚本字符串或未保存的编辑器改动。
+
+### 155. scan_missing_resource_dependencies
 
 扫描项目资源中的破损或缺失依赖引用。
 
@@ -3851,7 +3892,7 @@ Continue：恢复执行。
 
 ---
 
-### 153. scan_cyclic_resource_dependencies
+### 156. scan_cyclic_resource_dependencies
 
 基于解析的 `ResourceLoader` 依赖元数据扫描项目资源的循环依赖链。
 
@@ -3874,7 +3915,7 @@ Continue：恢复执行。
 
 ---
 
-### 154. detect_broken_scripts
+### 157. detect_broken_scripts
 
 扫描 GDScript 文件的语法错误和轻量级警告。
 
@@ -3898,7 +3939,7 @@ Continue：恢复执行。
 
 ---
 
-### 155. audit_project_health
+### 158. audit_project_health
 
 运行轻量级项目健康审计，覆盖破损脚本和缺失资源依赖。
 
@@ -4022,7 +4063,7 @@ Continue：恢复执行。
 
 ## 总结
 
-本手册详细说明了 Godot MCP Native 项目的所有核心工具及部分补充工具。项目共 **155 个工具**（30 核心 + 125 补充），所有工具均可通过 MCP 工具管理面板按分组动态启用/禁用。补充工具（`*-Advanced` 分组）默认不启用，需在工具管理面板中手动开启。
+本手册详细说明了 Godot MCP Native 项目的所有核心工具及部分补充工具。项目共 **158 个工具**（30 核心 + 128 补充），所有工具均可通过 MCP 工具管理面板按分组动态启用/禁用。补充工具（`*-Advanced` 分组）默认不启用，需在工具管理面板中手动开启。
 
 **提示**：
 - 使用 `tools/list` 方法获取所有工具的实时列表和完整 JSON Schema

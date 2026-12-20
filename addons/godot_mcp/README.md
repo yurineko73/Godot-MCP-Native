@@ -13,13 +13,13 @@ A powerful Godot Engine plugin that integrates AI assistants (Claude, etc.) via 
 - **Full Project Access**: AI assistants can read and modify scripts, scenes, nodes, and resources
 - **Native Implementation**: No Node.js dependency required - runs entirely within Godot
 - **Real-time Editing**: Apply AI suggestions directly in the editor
-- **Comprehensive Tool Set** (155 tools — 30 core + 125 supplementary):
+- **Comprehensive Tool Set** (158 tools — 30 core + 128 supplementary):
   - **Node Tools** (9 core + 11 advanced): Create, modify, manage scene nodes, duplicate, move, rename, signal connections, anchor presets, group management, batch operations, scene auditing
   - **Script Tools** (7 core + 8 advanced): Edit, analyze, create, attach, validate GDScript and C# files, execute scripts, search in files, symbol indexing, definition & reference lookup
   - **Scene Tools** (4 core + 4 advanced): Manipulate scene structure, save scenes, list/open/close scene tabs, project scene listing
   - **Editor Tools** (4 core + 12 advanced): Control editor functionality, screenshot, signal inspection, filesystem reload, node/file selection, export management, property inspector
-  - **Debug Tools** (3 core + 68 advanced): Logging, debugger sessions, breakpoints, stack/variable inspection, profilers, runtime probe, animation/audio/shader/tilemap runtime control, debug execution control, await_scene_ready
-  - **Project Tools** (3 core + 23 advanced): Access project settings, list resources, create resources, run tests, manage input mappings, inspect autoloads/global classes, resource diagnostics & health audit
+  - **Debug Tools** (3 core + 70 advanced): Logging, debugger sessions, breakpoints, stack/variable inspection, profilers, runtime probe, animation/audio/shader/tilemap runtime control, debug execution control, await_scene_ready
+  - **Project Tools** (3 core + 24 advanced): Access project settings, list resources, create resources, run tests, manage input mappings, inspect autoloads/global classes, resource diagnostics & health audit
 
 ## 🖥️ gdmcp CLI
 
@@ -263,7 +263,7 @@ Implement a day/night cycle system with dynamic lighting
 - `validate-export-preset` - Validate an export preset
 - `run-export` - Run a Godot CLI export
 
-### Debug (3 core + 68 advanced)
+### Debug (3 core + 70 advanced)
 - `get-editor-logs` - Get editor/runtime logs
 - `debug-print` - Print debug info
 - `clear-output` - Clear MCP/editor output buffers
@@ -284,6 +284,7 @@ Implement a day/night cycle system with dynamic lighting
 - `await-scene-ready` - Wait until a specific scene is loaded through the probe
 - `get-runtime-scene-tree` - Read the live runtime scene tree from the running game
 - `inspect-runtime-node` - Inspect a live runtime node and its serializable properties
+- `trace-runtime-properties` - Record selected runtime properties over consecutive physics frames.
 - `update-runtime-node-property` - Modify a property on a live runtime node
 - `call-runtime-node-method` - Call a method on a live runtime node
 - `evaluate-runtime-expression` - Evaluate a GDScript expression in the running game
@@ -312,6 +313,7 @@ Implement a day/night cycle system with dynamic lighting
 - `play-runtime-animation` - Play a runtime animation
 - `stop-runtime-animation` - Stop a runtime animation
 - `get-runtime-animation-state` - Get runtime animation playback state
+- `diagnose-runtime-animation` - Diagnose live 3D animation tracks, bone motion and skin binding.
 - `get-runtime-animation-tree-state` - Get runtime AnimationTree state
 - `set-runtime-animation-tree-active` - Enable/disable runtime AnimationTree
 - `travel-runtime-animation-tree` - Travel runtime animation state machine
@@ -329,7 +331,7 @@ Implement a day/night cycle system with dynamic lighting
 - `update-runtime-audio-bus` - Update runtime audio bus
 - `get-runtime-screenshot` - Capture runtime viewport screenshot
 
-### Project (3 core + 23 advanced)
+### Project (3 core + 24 advanced)
 - `get-project-info` - Get project information
 - `get-project-settings` - Get project settings
 - `list-project-resources` - List project resources
@@ -352,6 +354,7 @@ Implement a day/night cycle system with dynamic lighting
 - `get-resource-uid-info` - Inspect ResourceUID mappings
 - `fix-resource-uid` - Ensure a resource has a persisted UID
 - `get-resource-dependencies` - List resource dependencies
+- `find-resource-dependents` - Find direct and indirect owners of a resource with reference chains.
 - `scan-missing-resource-dependencies` - Find broken dependency references
 - `scan-cyclic-resource-dependencies` - Find cyclic dependency chains
 - `detect-broken-scripts` - Scan scripts for syntax errors

@@ -21,6 +21,7 @@ get_import_metadata,,Get resource import metadata.,获取资源导入元数据�
 get_resource_uid_info,,Get resource UID information.,获取资源 UID 信息。
 fix_resource_uid,,Fix resource UID issues.,修复资源 UID 问题。
 get_resource_dependencies,,Get resource dependencies.,获取资源依赖关系。
+find_resource_dependents,,Find direct and indirect owners of a resource with reference chains.,查找直接和间接引用指定资源的文件并返回引用链。
 scan_missing_resource_dependencies,,Scan for missing resource dependencies.,扫描缺失的资源依赖。
 scan_cyclic_resource_dependencies,,Scan for cyclic resource dependencies.,扫描循环资源依赖。
 detect_broken_scripts,,Detect broken scripts in the project.,检测项目中的损坏脚本。
@@ -107,6 +108,7 @@ get_runtime_performance_snapshot,,Get a performance snapshot from the running ga
 get_runtime_memory_trend,,Get memory usage trends from the running game.,从运行中的游戏获取内存使用趋势。
 get_runtime_scene_tree,,Get the scene tree from the running game.,从运行中的游戏获取场景树。
 inspect_runtime_node,,Inspect a node in the running game.,检查运行中游戏中的节点。
+trace_runtime_properties,,Record selected runtime properties over consecutive physics frames.,在连续物理帧中记录指定运行时属性的变化。
 create_runtime_node,,Create a node in the running game.,在运行中的游戏中创建节点。
 delete_runtime_node,,Delete a node in the running game.,在运行中的游戏中删除节点。
 update_runtime_node_property,,Update a node property in the running game.,更新运行中游戏中的节点属性。
@@ -121,6 +123,7 @@ list_runtime_animations,,List animations available in the running game.,列出�
 play_runtime_animation,,Play an animation in the running game.,播放运行中游戏中的动画。
 stop_runtime_animation,,Stop an animation in the running game.,停止运行中游戏中的动画。
 get_runtime_animation_state,,Get the state of an animation in the running game.,获取运行中游戏中动画的状态。
+diagnose_runtime_animation,,Diagnose live 3D animation tracks, bone motion and skin binding.,诊断运行中 3D 动画的轨道、骨骼运动与蒙皮绑定。
 get_runtime_animation_tree_state,,Get the state of an animation tree in the running game.,获取运行中游戏中动画树的状态。
 set_runtime_animation_tree_active,,Set an animation tree active/inactive in the running game.,设置运行中游戏中动画树的活动/非活动状态。
 travel_runtime_animation_tree,,Travel to a new state in an animation tree in the running game.,在运行中游戏中导航到动画树的新状态。

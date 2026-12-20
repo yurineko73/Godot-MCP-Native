@@ -102,3 +102,31 @@ gdmcp --json batch apply ./operations.json --apply
 Batch operations use registered tool names with JSON object arguments. They are
 validated before the first request, then executed sequentially and are not
 atomic; a later failure does not roll back earlier operations.
+
+## Check the impact of a resource change
+
+```bash
+gdmcp --json resources where-used res://scenes/platform.tscn --max-depth 4 --limit 40
+```
+
+Read the reference chains, and check the scan and truncation flags. A missing
+result does not rule out a dynamically loaded path.
+
+## Capture a transient runtime change
+
+Start this on the already running game, then reproduce the problem in the game
+window before the frame window closes. The first sample contains the starting values;
+subsequent samples include only changes. Use a snapshot instead for stable values.
+
+```bash
+gdmcp --json runtime trace /root/Main/Player --properties position,score --frames 120
+```
+
+## Diagnose a playing 3D animation with no visible motion
+
+```bash
+gdmcp --json runtime diagnose-animation /root/Main/Character/AnimationPlayer
+```
+
+Check track targets, observed bone motion, and mesh bindings separately. Do not
+treat a moving playback position as proof of deformation. Do not auto-rebind.

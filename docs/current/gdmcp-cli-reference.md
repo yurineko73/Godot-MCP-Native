@@ -49,9 +49,9 @@ Supported output controls are `--fields`, `--limit`, `--cursor`, `--depth`, `--m
 
 ## Domain commands
 
-The CLI includes ~33 domain commands for editor state, scenes, nodes, scripts,
+The CLI includes ~36 domain commands for editor state, scenes, nodes, scripts,
 resources, project operations, logs, runtime inspection, and batch preview/apply.
-All other registered tools (~120 supplementary) are reachable through progressive
+Other registered tools are reachable through progressive
 discovery: `tools search`, `tools schema`, `tool-call`.
 
 ### Scene operations
@@ -93,6 +93,7 @@ gdmcp --json resources list --limit 20 --cursor 20
 gdmcp --json resources get res://player.tres
 gdmcp --json resources get res://player.tres --fields resource_path,resource_name
 gdmcp --json resources resolve icon
+gdmcp --json resources where-used res://scenes/platform.tscn --max-depth 4 --limit 40
 ```
 
 ### Project and runtime
@@ -102,7 +103,22 @@ gdmcp --json project info
 gdmcp --json project settings --filter display/
 gdmcp --json runtime tree --depth 3
 gdmcp --json runtime nodes get /root/Main/Player
+gdmcp --json runtime trace /root/Main/Player --properties position,score --frames 60
+gdmcp --json runtime diagnose-animation /root/Main/Character/AnimationPlayer
 ```
+
+The three diagnostics are read-only, so they do not need `--apply`.
+`resources where-used` reads the saved project resource graph; review truncation flags
+before treating its result as exhaustive. `runtime trace` records selected properties
+on physics ticks. Start it before reproducing a transient bug; it does not send
+input or launch the game. `runtime diagnose-animation` samples a running 3D
+`AnimationPlayer`; pass `--skeleton-path` to pick one specific `Skeleton3D` in a
+multi-rig scene. Both runtime commands target an active editor-launched game
+with the runtime probe; `--session-id` selects a particular session.
+For larger trace or where-used reports, first narrow the property list, frame window or scan bounds. If needed, use
+`--max-bytes 262144`; oversize replies return an explicit error rather than truncated frame data.
+These commands require the new addon; an older gdmcp can use the same server tools
+through `tools schema` and `tool-call` (`--allow-open-world` for runtime).
 
 Generic lists and logs default to 50 items. `--limit` must be a positive
 integer; use `--cursor` (or the log-specific offset cursor) to continue.

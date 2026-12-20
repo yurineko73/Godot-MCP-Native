@@ -13,19 +13,19 @@
 - **完整项目访问**：AI 助手可以读取和修改脚本、场景、节点和资源
 - **原生实现**：无需 Node.js 依赖——完全在 Godot 中运行
 - **实时编辑**：直接在编辑器中应用 AI 建议
-- **全面的工具集**（155 个工具——30 核心 + 125 补充）：
+- **全面的工具集**（158 个工具——30 核心 + 128 补充）：
   - **节点工具**（9 核心 + 11 高级）：创建、修改、管理场景节点，复制、移动、重命名，锚点预设，信号连接，组管理，批量操作，场景审计
   - **脚本工具**（7 核心 + 8 高级）：编辑、分析、创建、附加、验证 GDScript 文件，执行脚本，文件搜索，符号索引，定义和引用查找
   - **场景工具**（4 核心 + 4 高级）：操作场景结构、保存场景、列出/打开/关闭场景标签页，项目场景列表
   - **编辑器工具**（4 核心 + 12 高级）：控制编辑器功能、截图、信号检查、文件系统重载，节点/文件选择，导出管理，属性检查器
-  - **调试工具**（3 核心 + 68 高级）：日志、调试会话、断点、栈帧/变量读取、性能分析器、运行时探针，动画/音频/着色器/瓦片地图运行时控制，调试执行控制
-  - **项目工具**（3 核心 + 23 高级）：访问项目设置、列出资源、创建资源，运行测试、管理输入映射、检查自动加载/全局类，资源诊断与健康审计
+  - **调试工具**（3 核心 + 70 高级）：日志、调试会话、断点、栈帧/变量读取、性能分析器、运行时探针，动画/音频/着色器/瓦片地图运行时控制，调试执行控制
+  - **项目工具**（3 核心 + 24 高级）：访问项目设置、列出资源、创建资源，运行测试、管理输入映射、检查自动加载/全局类，资源诊断与健康审计
 
 ## 🖥️ gdmcp CLI（Agent 优先接口）
 
 对于有 Shell 访问权限的编程代理（Codex、Claude Code、Cursor），**gdmcp CLI**
-是与 Godot MCP 交互的推荐方式。CLI 不会将所有 155 个工具 Schema 加载到模型上下文中，
-而是使用渐进式发现——约 33 个领域命令用于常见操作，按需获取补充工具的 Schema。
+是与 Godot MCP 交互的推荐方式。CLI 不会将所有 158 个工具 Schema 加载到模型上下文中，
+而是使用渐进式发现——约 36 个领域命令用于常见操作，按需获取补充工具的 Schema。
 
 ```bash
 # 快速开始
@@ -306,7 +306,7 @@ url = "http://localhost:9080/mcp"
 - `validate-export-preset` - 验证导出预设
 - `run-export` - 运行 Godot CLI 导出
 
-### Debug (3 核心 + 68 高级)
+### Debug (3 核心 + 70 高级)
 - `get-editor-logs` - 获取编辑器/运行时日志
 - `debug-print` - 打印调试信息
 - `clear-output` - 清除 MCP/编辑器输出缓冲
@@ -328,6 +328,7 @@ url = "http://localhost:9080/mcp"
 - `await-scene-ready` - 通过探针等待指定场景加载就绪
 - `get-runtime-scene-tree` - 从运行中的游戏读取实时场景树
 - `inspect-runtime-node` - 检查运行时节点及其可序列化属性
+- `trace-runtime-properties` - 在连续物理帧中记录指定运行时属性的变化。
 - `update-runtime-node-property` - 修改运行时节点上的属性
 - `call-runtime-node-method` - 调用运行时节点上的方法
 - `evaluate-runtime-expression` - 在运行中的游戏计算 GDScript 表达式
@@ -356,6 +357,7 @@ url = "http://localhost:9080/mcp"
 - `play-runtime-animation` - 播放运行时动画
 - `stop-runtime-animation` - 停止运行时动画
 - `get-runtime-animation-state` - 获取运行时动画播放状态
+- `diagnose-runtime-animation` - 诊断运行中 3D 动画的轨道、骨骼运动与蒙皮绑定。
 - `get-runtime-animation-tree-state` - 获取运行时 AnimationTree 状态
 - `set-runtime-animation-tree-active` - 启用/禁用 AnimationTree
 - `travel-runtime-animation-tree` - 转移运行时动画状态机
@@ -373,7 +375,7 @@ url = "http://localhost:9080/mcp"
 - `update-runtime-audio-bus` - 更新运行时音频总线
 - `get-runtime-screenshot` - 捕获运行时视口截图
 
-### Project (3 核心 + 23 高级)
+### Project (3 核心 + 24 高级)
 - `get-project-info` - 获取项目信息
 - `get-project-settings` - 获取项目设置
 - `list-project-resources` - 列出项目资源
@@ -396,6 +398,7 @@ url = "http://localhost:9080/mcp"
 - `get-resource-uid-info` - 检查 ResourceUID 映射
 - `fix-resource-uid` - 确保资源有持久化 UID
 - `get-resource-dependencies` - 列出资源依赖
+- `find-resource-dependents` - 查找直接和间接引用指定资源的文件并返回引用链。
 - `scan-missing-resource-dependencies` - 查找破损的依赖引用
 - `scan-cyclic-resource-dependencies` - 查找循环依赖链
 - `detect-broken-scripts` - 扫描脚本语法错误

@@ -11,9 +11,9 @@ func after_each():
 func test_classifier_initializes():
 	assert_ne(_classifier, null, "Classifier should initialize")
 
-func test_all_155_tools_registered():
+func test_all_158_tools_registered():
 	var all_tools: Array = _classifier.get_all_tools()
-	assert_eq(all_tools.size(), 155, "Should have exactly 155 tools registered")
+	assert_eq(all_tools.size(), 158, "Should have exactly 158 tools registered")
 
 func test_core_tools_count_within_limit():
 	var core_tools: Array = _classifier.get_core_tools()
@@ -21,7 +21,7 @@ func test_core_tools_count_within_limit():
 
 func test_supplementary_tools_count():
 	var supp_tools: Array = _classifier.get_supplementary_tools()
-	assert_eq(supp_tools.size(), 125, "Should have 125 supplementary tools")
+	assert_eq(supp_tools.size(), 128, "Should have 128 supplementary tools")
 
 func test_get_tool_category_create_node():
 	var cat: String = _classifier.get_tool_category("create_node")
@@ -238,3 +238,10 @@ func test_classifier_no_duplicate_tools():
 		if not t in unique:
 			unique.append(t)
 	assert_eq(tools.size(), unique.size(), "Tools should not contain duplicates")
+
+func test_new_diagnostics_stay_supplementary():
+	assert_eq(_classifier.get_tool_group("trace_runtime_properties"), "Debug-Advanced")
+	assert_eq(_classifier.get_tool_group("diagnose_runtime_animation"), "Debug-Advanced")
+	assert_eq(_classifier.get_tool_group("find_resource_dependents"), "Project-Advanced")
+	for tool_name: String in ["trace_runtime_properties", "diagnose_runtime_animation", "find_resource_dependents"]:
+		assert_eq(_classifier.get_tool_category(tool_name), "supplementary")

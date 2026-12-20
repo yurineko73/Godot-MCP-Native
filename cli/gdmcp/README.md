@@ -62,6 +62,9 @@ gdmcp --json resources list --limit 20
 gdmcp --json project settings --filter display/
 gdmcp --json debug logs --limit 50
 gdmcp --json runtime tree --depth 4
+gdmcp --json resources where-used res://scenes/platform.tscn --limit 40
+gdmcp --json runtime trace /root/Main/Player --properties position,score --frames 60
+gdmcp --json runtime diagnose-animation /root/Main/Character/AnimationPlayer
 ```
 
 `scripts list` supports `--limit` and `--cursor` for progressive discovery. Project settings require a prefix filter because the complete settings set can be large.

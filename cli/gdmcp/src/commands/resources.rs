@@ -54,6 +54,23 @@ pub fn run(client: &ApiClient, command: ResourcesCommand) -> Result<Value, CliEr
             }
             Ok(value)
         }
+        ResourcesCommand::WhereUsed {
+            path,
+            max_depth,
+            limit,
+            max_bytes,
+        } => call_with_options(
+            client,
+            "find_resource_dependents",
+            json!({"path": path, "max_depth": max_depth, "limit": limit}),
+            false,
+            false,
+            None,
+            None,
+            None,
+            None,
+            max_bytes.map(|n| n as usize),
+        ),
         ResourcesCommand::Resolve { name } => {
             let result = call_with_options(
                 client,

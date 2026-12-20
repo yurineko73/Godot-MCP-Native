@@ -54,6 +54,9 @@ gdmcp --json project settings --filter display/
 gdmcp --json debug logs --limit 50
 gdmcp --json runtime tree --depth 4
 gdmcp --json runtime nodes get /root/Main/Player
+gdmcp --json resources where-used res://scenes/platform.tscn --limit 40
+gdmcp --json runtime trace /root/Main/Player --properties position,score --frames 60
+gdmcp --json runtime diagnose-animation /root/Main/Character/AnimationPlayer
 ```
 
 Resolve names to stable paths (no tool-call needed):

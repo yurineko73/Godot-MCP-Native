@@ -11,6 +11,7 @@ var _server_core: RefCounted = null
 var _log_mutex: Mutex = Mutex.new()
 var _execution_mutex: Mutex = Mutex.new()
 var _pending_runtime_probe_requests: Dictionary = {}
+var _trace_sequence: int = 0
 
 func initialize(editor_interface: EditorInterface) -> void:
 	_editor_interface = editor_interface
@@ -112,6 +113,7 @@ func register_tools(server_core: RefCounted) -> void:
 	_register_get_runtime_performance_snapshot(server_core)
 	_register_get_runtime_memory_trend(server_core)
 	_register_get_runtime_scene_tree(server_core)
+	_register_trace_runtime_properties(server_core)
 	_register_inspect_runtime_node(server_core)
 	_register_create_runtime_node(server_core)
 	_register_delete_runtime_node(server_core)
@@ -127,6 +129,7 @@ func register_tools(server_core: RefCounted) -> void:
 	_register_play_runtime_animation(server_core)
 	_register_stop_runtime_animation(server_core)
 	_register_get_runtime_animation_state(server_core)
+	_register_diagnose_runtime_animation(server_core)
 	_register_get_runtime_animation_tree_state(server_core)
 	_register_set_runtime_animation_tree_active(server_core)
 	_register_travel_runtime_animation_tree(server_core)
@@ -1805,6 +1808,107 @@ func _tool_get_runtime_memory_trend(params: Dictionary) -> Dictionary:
 				return stale_trend
 	return result
 
+func _register_trace_runtime_properties(server_core: RefCounted) -> void:
+	server_core.register_tool(
+		"trace_runtime_properties",
+		"Sample direct properties on a running node for a bounded number of physics frames. Frame 1 gives the initial snapshot; later entries contain changes only. Does not run expressions or send game inputs.",
+		{
+			"type": "object",
+			"properties": {
+				"node_path": {"type": "string", "description": "Absolute path below /root in the running scene."},
+				"properties": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8, "uniqueItems": true, "description": "Direct property names, such as position or visible."},
+				"frames": {"type": "integer", "minimum": 1, "maximum": 120, "description": "Number of physics-frame samples."},
+				"session_id": {"type": "integer", "minimum": 0, "description": "Debugger session. Required if multiple sessions are active."},
+				"timeout_ms": {"type": "integer", "minimum": 100, "maximum": 10000, "default": 5000, "description": "Total wait budget including probe readiness."}
+			},
+			"required": ["node_path", "properties", "frames"],
+			"additionalProperties": false
+		},
+		Callable(self, "_tool_trace_runtime_properties"),
+		{"type": "object", "properties": {
+			"status": {"type": "string"},
+			"node_path": {"type": "string"},
+			"frames": {"type": "integer"},
+			"samples": {"type": "array", "items": {"type": "object"}},
+			"error_code": {"type": "string"}
+		}},
+		{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true},
+		"supplementary", "Debug-Advanced"
+	)
+
+func _validate_trace_runtime_properties(params: Dictionary) -> String:
+	var path: Variant = params.get("node_path")
+	if not path is String or path.length() > 512 or not path.begins_with("/root/") or path.contains(":"):
+		return "node_path must be an absolute runtime path below /root"
+	for part: String in path.trim_prefix("/root/").split("/"):
+		if part.is_empty() or part == "." or part == "..":
+			return "node_path must not contain empty or relative components"
+	var properties: Variant = params.get("properties")
+	if not properties is Array or properties.size() < 1 or properties.size() > 8:
+		return "properties must contain 1 to 8 direct property names"
+	var seen: Dictionary = {}
+	for property: Variant in properties:
+		if not property is String or property.length() > 64 or not property.is_valid_identifier() or seen.has(property):
+			return "properties must contain unique direct names"
+		seen[property] = true
+	if not _trace_int_in_range(params.get("frames"), 1, 120):
+		return "frames must be an integer from 1 to 120"
+	if not _trace_int_in_range(params.get("timeout_ms", 5000), 100, 10000):
+		return "timeout_ms must be an integer from 100 to 10000"
+	if params.has("session_id") and not _trace_int_in_range(params["session_id"], 0, 2147483647):
+		return "session_id must be a nonnegative integer"
+	return ""
+
+func _trace_int_in_range(value: Variant, lower: int, upper: int) -> bool:
+	return (value is int or value is float) and value >= lower and value <= upper and value == int(value)
+
+func _tool_trace_runtime_properties(params: Dictionary) -> Dictionary:
+	var validation_error: String = _validate_trace_runtime_properties(params)
+	if not validation_error.is_empty():
+		return {"error": validation_error, "status": "error", "error_code": "invalid_arguments"}
+	var bridge: RefCounted = _get_debugger_bridge()
+	if not bridge:
+		return {"error": "Debugger bridge is not available", "status": "error", "error_code": "no_debugger_bridge"}
+	var candidates: Array[int] = []
+	var requested: int = int(params.get("session_id", -1))
+	for session: Dictionary in bridge.get_sessions_info():
+		var id: int = session["session_id"]
+		if session["active"] and (requested < 0 or requested == id):
+			candidates.append(id)
+	if candidates.size() != 1:
+		var code: String = "no_active_session" if candidates.is_empty() else "ambiguous_session"
+		return {"error": "Select one active debugger session", "status": "error", "error_code": code}
+	var session_id: int = candidates[0]
+	var timeout_ms: int = int(params.get("timeout_ms", 5000))
+	var deadline: int = Time.get_ticks_msec() + timeout_ms
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	if not tree:
+		return {"error": "Editor scene tree is unavailable", "status": "error", "error_code": "no_editor_tree"}
+	if not bridge.is_probe_ready(session_id):
+		await bridge.wait_for_probe_ready(session_id, timeout_ms)
+	var remaining_ms: int = deadline - Time.get_ticks_msec()
+	if remaining_ms <= 0 or not bridge.is_probe_ready(session_id):
+		return {"status": "timeout", "error_code": "probe_not_ready"}
+	_trace_sequence += 1
+	var trace_id: String = "%s:%s:%s" % [get_instance_id(), Time.get_ticks_usec(), _trace_sequence]
+	var baseline: int = bridge.get_message_sequence()
+	var sent: Dictionary = bridge.send_debugger_message("mcp:start_property_trace", [
+		trace_id, params["node_path"], params["properties"], int(params["frames"]), remaining_ms
+	], session_id)
+	if sent.get("sessions_updated", 0) != 1:
+		return {"error": "Trace was not sent to the selected session", "status": "error", "error_code": "session_lost"}
+	while Time.get_ticks_msec() < deadline:
+		bridge.get_captured_messages(1, 0, "desc")
+		var captured: Dictionary = bridge.get_captured_message_after_sequence(baseline, ["mcp:property_trace_result"], [], {"trace_id": trace_id})
+		if not captured.is_empty() and int(captured.get("session_id", -1)) == session_id:
+			var result: Dictionary = captured["data"][0].duplicate(true)
+			result.erase("trace_id")
+			return result
+		await tree.process_frame
+	bridge.send_debugger_message("mcp:cancel_property_trace", [trace_id], session_id)
+	return {"status": "timeout", "error_code": "trace_timeout"}
+
+
 func _register_get_runtime_scene_tree(server_core: RefCounted) -> void:
 	server_core.register_tool(
 		"get_runtime_scene_tree",
@@ -2249,6 +2353,83 @@ func _tool_get_runtime_animation_state(params: Dictionary) -> Dictionary:
 	if node_path.is_empty():
 		return {"error": "Missing required parameter: node_path"}
 	return await _request_runtime_probe_poll("get_animation_state", [node_path], ["mcp:animation_state"], params, {"node_path": node_path})
+
+var _animation_diagnostic_request_id: int = 0
+
+func _register_diagnose_runtime_animation(server_core: RefCounted) -> void:
+	server_core.register_tool(
+		"diagnose_runtime_animation",
+		"Passively sample the active 3D skeletal animation: check bone-track targets, observe bone motion, and identify missing mesh-to-skeleton links. Does not change playback or verify rendering.",
+		{
+			"type": "object",
+			"properties": {
+				"node_path": {"type": "string", "minLength": 1, "maxLength": 1024},
+				"skeleton_path": {"type": "string", "minLength": 1, "maxLength": 1024},
+				"session_id": {"type": "integer", "minimum": 0},
+				"timeout_ms": {"type": "integer", "minimum": 500, "maximum": 10000, "default": 2500},
+			},
+			"required": ["node_path"],
+		},
+		Callable(self, "_tool_diagnose_runtime_animation"),
+		{"type": "object", "properties": {
+			"diagnosis": {"type": "string"},
+			"findings": {"type": "array"},
+			"node_path": {"type": "string"},
+			"skeleton_path": {"type": "string"},
+			"moved_bone_count": {"type": "integer"},
+			"mesh_links": {"type": "object"},
+			"session_id": {"type": "integer"},
+		}},
+		{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true},
+		"supplementary", "Debug-Advanced"
+	)
+
+func _tool_diagnose_runtime_animation(params: Dictionary) -> Dictionary:
+	var node_path: String = str(params.get("node_path", ""))
+	var skeleton_path: String = str(params.get("skeleton_path", ""))
+	if node_path.strip_edges().is_empty() or node_path.length() > 1024 or skeleton_path.length() > 1024:
+		return {"error": "A runtime AnimationPlayer path (up to 1024 characters) is required"}
+	var bridge: RefCounted = _get_debugger_bridge()
+	if not bridge:
+		return {"error": "Debugger bridge is not available"}
+	var requested_session: int = int(params.get("session_id", -1))
+	var active_ids: Array[int] = []
+	var is_paused: bool = false
+	for session in bridge.get_sessions_info():
+		var session_id: int = int(session.get("session_id", -1))
+		if session_id >= 0 and session.get("active", false) and (requested_session < 0 or requested_session == session_id):
+			active_ids.append(session_id)
+			is_paused = bool(session.get("breaked", false))
+	if active_ids.is_empty():
+		return {"error": "No matching active runtime debugger session"}
+	if active_ids.size() != 1:
+		return {"error": "Multiple active runtime debugger sessions; specify session_id", "session_ids": active_ids}
+	if is_paused:
+		return {"error": "Resume the paused runtime debugger session before observing animation"}
+	var session_id: int = active_ids[0]
+	var timeout_ms: int = clampi(int(params.get("timeout_ms", 2500)), 500, 10000)
+	var started_ms: int = Time.get_ticks_msec()
+	if not bridge.is_probe_ready(session_id):
+		if not await bridge.wait_for_probe_ready(session_id, timeout_ms):
+			return {"error": "The runtime probe did not become ready", "status": "timeout"}
+	var remaining_ms: int = timeout_ms - (Time.get_ticks_msec() - started_ms)
+	if remaining_ms < 1:
+		return {"error": "The runtime animation diagnostic timed out before sampling", "status": "timeout"}
+	# A private reply name avoids stale same-path replies and unrelated mcp:error messages.
+	_animation_diagnostic_request_id = maxi(Time.get_ticks_usec(), _animation_diagnostic_request_id + 1)
+	var request_id: int = _animation_diagnostic_request_id
+	var response_name: String = "mcp:animation_diagnostic_%d" % request_id
+	var reply: Dictionary = await bridge.request_runtime_message(
+		"diagnose_animation", [node_path, skeleton_path, request_id], [response_name], [], session_id, remaining_ms
+	)
+	if reply.has("error"):
+		return {"error": str(reply.error), "status": str(reply.get("status", "error"))}
+	var payload: Variant = reply.get("payload")
+	if not payload is Dictionary:
+		return {"error": "The selected runtime did not return an animation diagnostic"}
+	var result: Dictionary = payload
+	result["session_id"] = session_id
+	return result
 
 func _register_get_runtime_animation_tree_state(server_core: RefCounted) -> void:
 	server_core.register_tool(

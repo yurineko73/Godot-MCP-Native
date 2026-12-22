@@ -149,3 +149,17 @@ func test_remote_start_requires_configured_authentication():
 func test_ambiguous_policy_headers_are_not_accepted():
 	var parsed: Dictionary = _http_server._parse_http_request("GET /mcp HTTP/1.1\r\nHost: example.test\r\nHost: localhost\r\n\r\n")
 	assert_false(_http_server._request_headers_allowed(parsed["headers"]))
+
+
+func test_json_content_type_accepts_exact_media_type():
+	assert_true(_http_server._is_json_content_type({"content-type": "application/json"}))
+	assert_true(_http_server._is_json_content_type({"content-type": "Application/JSON; charset=utf-8"}))
+
+func test_json_content_type_rejects_non_json_media_types():
+	for value in ["", "text/plain", "application/jsonp", "text/plain; note=application/json", "application/json, text/plain"]:
+		assert_false(_http_server._is_json_content_type({"content-type": value}))
+	assert_false(_http_server._is_json_content_type({}))
+
+func test_duplicate_content_type_is_rejected():
+	var parsed: Dictionary = _http_server._parse_http_request("POST /mcp HTTP/1.1\r\nContent-Type: text/plain\r\nContent-Type: application/json\r\n\r\n{}")
+	assert_false(_http_server._is_json_content_type(parsed["headers"]))

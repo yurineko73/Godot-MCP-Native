@@ -452,6 +452,10 @@ func _origin_allowed(headers: Dictionary) -> bool:
 		return true
 	return not _cors_origin.is_empty() and headers["origin"] == _cors_origin
 
+func _is_json_content_type(headers: Dictionary) -> bool:
+	var media_type: String = str(headers.get("content-type", "")).get_slice(";", 0).strip_edges().to_lower()
+	return media_type == "application/json"
+
 func _cors_header() -> String:
 	if _cors_origin.is_empty():
 		return ""
@@ -478,7 +482,7 @@ func _parse_http_request(raw: String) -> Dictionary:
 		if colon_pos > 0:
 			var header_name: String = lines[i].left(colon_pos).to_lower()
 			var header_value: String = lines[i].substr(colon_pos + 1).strip_edges()
-			if header_name in ["host", "origin"] and headers.has(header_name):
+			if header_name in ["host", "origin", "content-type"] and headers.has(header_name):
 				header_value = ""
 			headers[header_name] = header_value
 	
@@ -507,10 +511,9 @@ func _handle_post_request(peer: StreamPeerTCP, parsed: Dictionary) -> void:
 		_send_http_error(peer, 404, "Not found. Please use path '/mcp' for MCP requests.")
 		return
 	
-	var content_type: String = parsed["headers"].get("content-type", "")
 	var body: String = parsed["body"]
 	
-	if not body.is_empty() and not content_type.contains("application/json"):
+	if not body.is_empty() and not _is_json_content_type(parsed["headers"]):
 		_send_http_error(peer, 415, "Unsupported media type. Please use 'Content-Type: application/json'.")
 		return
 	

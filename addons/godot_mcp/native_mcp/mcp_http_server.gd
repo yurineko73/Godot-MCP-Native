@@ -4,6 +4,9 @@ var _cli_api_handler: CliApiHandler = null
 
 func _handle_post_request(peer: StreamPeerTCP, parsed: Dictionary) -> void:
 	if str(parsed.get("path", "")).begins_with("/cli/v1"):
+		if not _is_json_content_type(parsed.get("headers", {})):
+			_send_cli_error(peer, 415, "UNSUPPORTED_MEDIA_TYPE", "Please use Content-Type: application/json.")
+			return
 		_dispatch_cli_request(peer, parsed)
 		return
 	super._handle_post_request(peer, parsed)
@@ -82,5 +85,6 @@ func _status_text(status: int) -> String:
 		404: return "Not Found"
 		409: return "Conflict"
 		413: return "Payload Too Large"
+		415: return "Unsupported Media Type"
 		422: return "Unprocessable Content"
 		_: return "Error"

@@ -16,7 +16,7 @@ The CLI and MCP adapters execute the same registered Godot callables through `To
 | GET | `/cli/v1/tools/<name>` | One complete tool schema and policy |
 | POST | `/cli/v1/tools/<name>/execute` | Execute one registered tool |
 
-Requests use `X-GDMCP-API-Version: 1`. The CLI API shares the MCP HTTP port and bearer-token authentication. It accepts loopback requests by default; remote access follows the plugin's existing remote-access setting.
+Requests use `X-GDMCP-API-Version: 1`. HTTP POST requests require `Content-Type: application/json` (optionally with parameters such as `charset=utf-8`). The bundled CLI sets this header automatically; unsupported media types return HTTP 415. The CLI API shares the MCP HTTP port and bearer-token authentication. It accepts loopback requests by default; remote access follows the plugin's existing remote-access setting.
 
 ## Discovery
 

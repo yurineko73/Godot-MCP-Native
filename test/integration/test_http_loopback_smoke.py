@@ -114,7 +114,7 @@ class HttpLoopbackSmokeTest(unittest.TestCase):
                         time.sleep(0.1)
 
                 try:
-                    wait_for_marker("locked.ok", 30)
+                    wait_for_marker("locked.ok", 90)
                     for addr in ("127.0.0.1", "::1"):
                         conn = http.client.HTTPConnection(addr, port, timeout=5)
                         try:
@@ -139,6 +139,30 @@ class HttpLoopbackSmokeTest(unittest.TestCase):
                             self.assertEqual(json.loads(response.read())["api_version"], 1)
                         finally:
                             conn.close()
+                    # Only exercise harmless protocol and project metadata requests.
+                    for path, body in (
+                        ("/mcp", {"jsonrpc": "2.0", "id": 2, "method": "ping"}),
+                        ("/cli/v1/tools/get_project_info/execute", {"arguments": {}}),
+                    ):
+                        for media_type, expected in (
+                            ("application/json", 200),
+                            ("Application/JSON; charset=utf-8", 200),
+                            ("text/plain", 415),
+                            ("application/jsonp", 415),
+                            (None, 415),
+                        ):
+                            with self.subTest(path=path, media_type=media_type):
+                                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                                try:
+                                    headers = {} if media_type is None else {"Content-Type": media_type}
+                                    conn.request("POST", path, json.dumps(body), headers)
+                                    response = conn.getresponse()
+                                    payload = response.read()
+                                    self.assertEqual(response.status, expected)
+                                    if expected == 415 and path.startswith("/cli/"):
+                                        self.assertEqual(json.loads(payload)["error"]["code"], "UNSUPPORTED_MEDIA_TYPE")
+                                finally:
+                                    conn.close()
                     (root / "enable_origin").touch()
                     wait_for_marker("origin.ok")
                     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)

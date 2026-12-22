@@ -138,21 +138,22 @@ func _tool_create_scene(params: Dictionary) -> Dictionary:
 	# 使用清理后的路径
 	scene_path = validation["sanitized"]
 	
-	# 验证节点类型
-	if not ClassDB.class_exists(root_node_type):
+	# Only concrete Node types can be used as scene roots.
+	if not ClassDB.class_exists(root_node_type) or not ClassDB.is_parent_class(root_node_type, "Node") or not ClassDB.can_instantiate(root_node_type):
 		return {"error": "Invalid node type: " + root_node_type}
-	
-	# 创建根节�?
-	var root_node: Node = ClassDB.instantiate(root_node_type)
+
+	var root_node := ClassDB.instantiate(root_node_type) as Node
+	if root_node == null:
+		return {"error": "Failed to instantiate node type: " + root_node_type}
 	root_node.name = scene_path.get_file().get_basename()
-	
-	# 创建PackedScene
-	var packed_scene: PackedScene = PackedScene.new()
-	
-	# 设置owner并打�?
-	root_node.owner = root_node  # 临时设置
-	packed_scene.pack(root_node)
-	
+
+	# PackedScene includes the root without requiring it to own itself.
+	var packed_scene := PackedScene.new()
+	var pack_error: Error = packed_scene.pack(root_node)
+	if pack_error != OK:
+		root_node.free()
+		return {"error": "Failed to pack scene: " + error_string(pack_error)}
+
 	# 保存场景
 	var error: Error = ResourceSaver.save(packed_scene, scene_path)
 	

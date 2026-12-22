@@ -75,3 +75,30 @@ func test_open_scene_returns_verification_tip_on_success():
 	if result.get("status") == "success":
 		assert_has(result, "verification_tip", "successful open_scene should include verification_tip")
 		assert_true(result.get("verification_tip", "").length() > 0, "verification_tip should not be empty")
+
+# --- Scene creation regressions ---
+
+func test_create_scene_saves_a_root_without_self_ownership() -> void:
+	for root_type in ["Node", "Node2D", "Node3D", "Control"]:
+		var path: String = "res://_gut_create_scene_%s_%d.tscn" % [root_type, Time.get_ticks_usec()]
+		var result: Dictionary = _scene_tools._tool_create_scene({"scene_path": path, "root_node_type": root_type})
+		assert_eq(result.get("status", ""), "success")
+		assert_eq(result.get("root_node_type", ""), root_type)
+		var packed := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+		assert_not_null(packed, "Created scene must be loadable")
+		if packed:
+			var root := packed.instantiate()
+			assert_eq(root.get_class(), root_type)
+			assert_null(root.owner, "A scene root must not own itself")
+			root.free()
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	assert_engine_error_count(0, "Creating a scene must not log an ownership error")
+
+func test_create_scene_rejects_non_node_or_unknown_root_types() -> void:
+	for root_type in ["Resource", "RefCounted", "Viewport", "MissingNodeType"]:
+		var path: String = "res://_gut_invalid_scene_%d.tscn" % Time.get_ticks_usec()
+		var result: Dictionary = _scene_tools._tool_create_scene({"scene_path": path, "root_node_type": root_type})
+		assert_has(result, "error")
+		assert_false(FileAccess.file_exists(path))
+	assert_engine_error_count(0, "Invalid root types must return an error without engine errors")
